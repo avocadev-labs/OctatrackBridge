@@ -1,0 +1,7 @@
+--- 16:19:43 baseline: OT enumerated high speed, 20 ch 44.1k, MIDI port present
+--- 2026-10-24 16:32:17 settings as found (EZBT_2FF_116/project.work, autosaved 15:15):
+    TRIG_CH1..8=-1 (all OFF)  AUTO_CHANNEL=10  CC_IN=1(on)  CC_OUT=1(INT only -> no transmit)  NOTE_IN=1(STANDARD) NOTE_OUT=1(INT)
+    CLOCK_SEND=2 RECEIVE=0 | TRANSPORT_SEND=1 RECEIVE=0 | PC_SEND=1 ch9, PC_RECEIVE=0 ch AUTO | CHAIN_BEHAVIOR=0 (PAT.LEN) | TEMPOx24=2880 pattern-tempo on
+--- USB DISK MODE entered: card at /Volumes/MICROCTA; 20-ch audio device AND USB MIDI port both still enumerated (upstream had this unmeasured)
+--- CC 61 NOT sent: needs AUDIO CC OUT=INT+EXT (currently INT); would be a false negative otherwise
+--- replug test NOT run: awaiting physical replug; baseline indicator = clock on the OT port

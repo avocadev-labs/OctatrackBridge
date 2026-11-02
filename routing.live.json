@@ -1,0 +1,79 @@
+{
+ "generated": "2026-10-25 21:03:38",
+ "live_running": true,
+ "matrix_when": "2026-10-25T20:41:54.369154",
+ "document": "/Applications/Ableton Live 12 Beta.app/Contents/App-Resources/Builtin/Templates/DefaultLiveSet.als",
+ "inputs": {
+  "Elektron Analog Rytm MKII": {
+   "track": false,
+   "sync": false,
+   "remote": true
+  },
+  "USB MIDI Device": {
+   "track": true,
+   "sync": true,
+   "remote": true
+  },
+  "Deluge (Port 1)": {
+   "track": true,
+   "sync": false,
+   "remote": false
+  },
+  "Deluge (Port 2)": {
+   "track": true,
+   "sync": false,
+   "remote": false
+  },
+  "Deluge (Port 3)": {
+   "track": true,
+   "sync": false,
+   "remote": false
+  },
+  "Elektron Octatrack DPS-1": {
+   "track": true,
+   "sync": false,
+   "remote": false
+  },
+  "Computer Keyboard": {
+   "track": true,
+   "sync": false,
+   "remote": false
+  }
+ },
+ "outputs": {
+  "Elektron Analog Rytm MKII": {
+   "track": false,
+   "sync": false,
+   "remote": false
+  },
+  "USB MIDI Device": {
+   "track": true,
+   "sync": false,
+   "remote": true
+  },
+  "Deluge (Port 1)": {
+   "track": false,
+   "sync": false,
+   "remote": false
+  },
+  "Deluge (Port 2)": {
+   "track": false,
+   "sync": false,
+   "remote": false
+  },
+  "Deluge (Port 3)": {
+   "track": false,
+   "sync": false,
+   "remote": false
+  },
+  "Elektron Octatrack DPS-1": {
+   "track": false,
+   "sync": false,
+   "remote": false
+  }
+ },
+ "overbridge": [
+  "Analog Rytm"
+ ],
+ "chanmap": {}
+}
