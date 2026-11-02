@@ -1,0 +1,146 @@
+"""build_bridge.py — generates the Octatrack Bridge device (Max MIDI Effect).
+
+  panel   one jsui (otpanel.js = model.js + panel.js) drawn after the Octatrack MKII's face
+  core    js otcore.js (model.js + core.js): Live parameters -> CC / Program Change, the unit's CCs -> parameters
+  params  317 hidden live.numbox parameters p0..p316, one per controllable CC (model.js order): Live automates and
+          records them; core.js reaches each by its scripting name
+  sync    js otsync.js: Live's tempo both ways, Start/Stop to the unit, RESYNC on the next bar
+  link    [send otb.link.out] / [receive otb.link.in]: the OT Crossfader device on any track
+  midi    midiin -> core (and straight through to midiout, so clips on the track still play the unit)
+"""
+import json
+import os
+import subprocess
+
+from maxpat import HERE, Patch, join_scripts, param
+
+NAME = "Octatrack Bridge"
+W, H = 1500, 169
+PANEL_JS, CORE_JS = "otpanel.js", "otcore.js"
+LINK_OUT, LINK_IN = "otb.link.out", "otb.link.in"
+
+
+def model():
+    """Parameter count, names and ranges straight from model.js, so the patcher can never disagree with it."""
+    code = ("const m=require('./js/model.js');const a=[];for(let i=0;i<m.PARAM_COUNT;i++)"
+            "a.push([m.paramName(i),m.paramMax(i),m.isToggle(i)]);console.log(JSON.stringify(a))")
+    return json.loads(subprocess.check_output(["node", "-e", code], cwd=HERE))
+
+
+def automated(p, i, name, hi, toggle, x, y):
+    """One controllable CC as a Live parameter (automatable, recorded, no presentation)."""
+    if toggle:
+        attrs = param(name, "OT " + name, 2, enum=["off", "on"], initial=0)
+    elif hi == 15:
+        attrs = param(name, "OT " + name, 2, enum=[str(n) for n in range(1, 17)], initial=0)
+    else:
+        attrs = param(name, "OT " + name, 1, initial=0, lo=0, hi=hi)
+    return p.box("live.numbox", x, y, 44, 15, numinlets=1, numoutlets=2, outlettype=["", "float"],
+                 parameter_enable=1, varname=f"p{i}", saved_attribute_attributes=attrs)
+
+
+def stored(p, short, long, lo, hi, initial, x, y):
+    """Panel state Live saves with the set but never automates."""
+    return p.box("live.numbox", x, y, 44, 15, numinlets=1, numoutlets=2, outlettype=["", "float"],
+                 parameter_enable=1, varname=short,
+                 saved_attribute_attributes=param(short, long, 1, initial=initial, lo=lo, hi=hi, invisible=1))
+
+
+def build():
+    p = Patch(W, H)
+    panel = p.box("jsui", 20, 700, W, H, pres=[0, 0, W, H], filename=PANEL_JS, parameter_enable=0, border=0,
+                  numinlets=1, numoutlets=1, outlettype=[""], varname="panel")
+    core = p.obj(f"js {CORE_JS}", 20, 400, 2, 3, w=120)
+    sync = p.obj("js otsync.js", 400, 400, 1, 4, w=110)
+    midiin = p.obj("midiin", 20, 300, 1, 1, ["int"])
+    midiout = p.obj("midiout", 20, 470, 1, 0, [])
+    p.line(midiin, core, 0, 1)
+    p.line(midiin, midiout)
+    p.line(core, midiout, 0)
+    p.line(sync, midiout, 0)
+    p.line(core, panel, 1)
+
+    # lifecycle: init both scripts, then ask the core for every value (the panel may load after the recall)
+    thisdevice = p.obj("live.thisdevice", 20, 200, 1, 3, ["bang", "int", "int"], w=100)
+    start = p.obj("t b b b", 20, 230, 1, 3, ["bang"] * 3)
+    p.line(thisdevice, start)
+    p.line(thisdevice, panel)
+    init = p.message("init", 20, 260)
+    hello = p.message("hello", 80, 260)
+    p.line(start, hello, 0)
+    p.line(start, init, 2)
+    p.line(init, core)
+    p.line(init, sync)
+    p.line(hello, core)
+
+    # link to the OT Crossfader device
+    link_out = p.obj(f"send {LINK_OUT}", 200, 470, 1, 0, [])
+    p.line(core, link_out, 2)
+    link_in = p.obj(f"receive {LINK_IN}", 200, 340, 0, 1)
+    p.line(link_in, core)
+
+    # sync script: BPM display and status into the panel, RESYNC asks the core to resend
+    sync_route = p.obj("route set", 400, 440, 1, 2)
+    p.line(sync, sync_route, 1)
+    p_bpm = p.obj("prepend bpm", 400, 470, 1, 1)
+    p.line(sync_route, p_bpm)
+    p.line(p_bpm, panel)
+    p.line(sync, core, 2)
+    status_route = p.obj("route set", 520, 440, 1, 2)
+    p.line(sync, status_route, 3)
+    p_status = p.obj("prepend syncstatus", 520, 470, 1, 1, w=120)
+    p.line(status_route, p_status)
+    p.line(p_status, panel)
+
+    # the 317 controllable CCs
+    for i, (name, hi, toggle) in enumerate(model()):
+        x, y = 20 + 120 * (i % 12), 1100 + 50 * (i // 12)
+        ui = automated(p, i, name, hi, toggle, x, y)
+        pre = p.obj(f"prepend p {i}", x, y + 22, 1, 1, w=80)
+        p.line(ui, pre)
+        p.line(pre, core)
+
+    # panel state (stored, not automated): where it goes besides echoing back into the panel
+    settings = [("track", "Track", 0, 7, 0, (core, "sel")), ("page", "Page", 0, 4, 0, None),
+                ("syncbpm", "SyncBPM", 0, 1, 1, (sync, "link")), ("syncrun", "SyncRun", 0, 1, 0, (sync, "run")),
+                ("chmode", "ChMode", 0, 1, 0, (core, "chmode")), ("first", "FirstCh", 1, 9, 1, (core, "first")),
+                ("auto", "AutoCh", 1, 16, 10, (core, "auto")), ("pcch", "PCCh", 1, 16, 9, (core, "pcch"))]
+    route = p.obj("route ui act bpm realign " + " ".join(s[0] for s in settings), 20, 900, 1, len(settings) + 5, w=520)
+    p.line(panel, route)
+    p_ui = p.obj("prepend ui", 20, 940, 1, 1)
+    p.line(route, p_ui, 0)
+    p.line(p_ui, core)
+    p_act = p.obj("prepend act", 100, 940, 1, 1)
+    p.line(route, p_act, 1)
+    p.line(p_act, core)
+    p_bpm_out = p.obj("prepend bpm", 180, 940, 1, 1)
+    p.line(route, p_bpm_out, 2)
+    p.line(p_bpm_out, sync)
+    realign = p.message("realign", 260, 940)
+    p.line(route, realign, 3)
+    p.line(realign, sync)
+    for k, (sel, short, lo, hi, initial, target) in enumerate(settings):
+        x = 20 + 130 * k
+        ui = stored(p, short, short, lo, hi, initial, x, 1000)
+        p.line(route, ui, 4 + k)
+        echo = p.obj(f"prepend param {sel}", x, 1030, 1, 1, w=120)
+        p.line(ui, echo)
+        p.line(echo, panel)
+        if target:
+            fwd = p.obj(f"prepend {target[1]}", x, 1060, 1, 1)
+            p.line(ui, fwd)
+            p.line(fwd, target[0])
+
+    join_scripts(os.path.join(HERE, PANEL_JS), "model.js", "panel.js")
+    join_scripts(os.path.join(HERE, CORE_JS), "model.js", "core.js")
+    desc = ("Octatrack Bridge — the Octatrack MKII's face in Live: T1-T8, the LCD, SRC/AMP/LFO/FX1/FX2 pages, LEVEL "
+            "and knobs A-F, the crossfader with scenes A/B, 16 trig keys (mute/cue, scene, pattern, bank pick), "
+            "transport and SYNC. Every controllable CC is an automatable Live parameter: 30 page knobs, level, cue "
+            "level, mute, solo, cue and pickup levels per track, crossfader, scene slots, MIDI-track mute/solo, "
+            "bank and pattern. The unit's own knob moves update the parameters (record them with REC). Nothing is "
+            "sent on load.")
+    return p.save(HERE, NAME, desc)
+
+
+if __name__ == "__main__":
+    print("wrote", build())

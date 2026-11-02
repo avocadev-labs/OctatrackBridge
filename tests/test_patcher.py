@@ -1,0 +1,84 @@
+"""test_patcher.py — structure checks on the two generated devices (device/*.amxd), without Max.
+Usage: python3 tests/test_patcher.py   (exit 1 on any failure)
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEVICE = os.path.join(ROOT, "device")
+failures = []
+
+
+def check(ok, what):
+    print(("ok   " if ok else "FAIL ") + what)
+    if not ok:
+        failures.append(what)
+
+
+def load(name):
+    raw = open(os.path.join(DEVICE, f"{name}.amxd"), "rb").read()
+    check(raw[:4] == b"ampf" and raw[8:12] == b"mmmm", f"{name}: amxd container is a MIDI effect")
+    size = int.from_bytes(raw[28:32], "little")
+    check(raw[24:28] == b"ptch" and size == len(raw) - 32, f"{name}: ptch chunk length matches")
+    p = json.loads(raw[32:])["patcher"]
+    boxes = {b["box"]["id"]: b["box"] for b in p["boxes"]}
+    lines = [(l["patchline"]["source"], l["patchline"]["destination"]) for l in p["lines"]]
+    bad = [(s, d) for s, d in lines if s[0] not in boxes or d[0] not in boxes
+           or s[1] >= boxes[s[0]]["numoutlets"] or d[1] >= boxes[d[0]]["numinlets"]]
+    check(not bad, f"{name}: {len(lines)} lines use existing boxes, outlets and inlets")
+    shown = [b for b in boxes.values() if b.get("presentation")]
+    check(len(shown) == 1 and shown[0]["maxclass"] == "jsui", f"{name}: the jsui panel is the only thing shown")
+    for b in boxes.values():
+        f = b.get("filename") or (b.get("text", "").split()[1] if b.get("text", "").startswith("js ") else None)
+        if f:
+            check(os.path.exists(os.path.join(DEVICE, f)), f"{name}: {f} exists next to the device")
+    names = [b["saved_attribute_attributes"]["valueof"]["parameter_longname"]
+             for b in boxes.values() if "saved_attribute_attributes" in b]
+    check(len(names) == len(set(names)), f"{name}: {len(names)} parameter long names are unique")
+    return boxes, lines
+
+
+def by_text(boxes, prefix):
+    return [i for i, b in boxes.items() if b.get("text", "").startswith(prefix)]
+
+
+def model(expr):
+    return json.loads(subprocess.check_output(["node", "-e", f"const m=require('./device/js/model.js');"
+                                               f"console.log(JSON.stringify({expr}))"], cwd=ROOT))
+
+
+count, xf_index = model("m.PARAM_COUNT"), model("[m.IDX_XFADE,m.IDX_SCENE_A,m.IDX_SCENE_B]")
+
+# ------------------------------------------------------------------ Octatrack Bridge
+boxes, lines = load("Octatrack Bridge")
+core = by_text(boxes, "js otcore.js")[0]
+params = {b["varname"]: i for i, b in boxes.items() if re.fullmatch(r"p\d+", b.get("varname", ""))}
+check(sorted(int(v[1:]) for v in params) == list(range(count)), f"{count} controllable CCs are parameters p0..p{count - 1}")
+automatable = [b for b in boxes.values() if "saved_attribute_attributes" in b
+               and b["saved_attribute_attributes"]["valueof"]["parameter_invisible"] == 0]
+check(len(automatable) == count, "exactly those are automatable; panel state is stored only")
+wired = 0
+for var, bid in params.items():
+    pre = [d[0] for s, d in lines if s[0] == bid]
+    wired += any(boxes[x].get("text") == f"prepend p {var[1:]}" and (x, core) in [(s[0], d[0]) for s, d in lines]
+                 for x in pre)
+check(wired == count, "each parameter reaches the core as 'p <its index>'")
+
+panel_out = set(re.findall(r'send\("(\w+)"', open(os.path.join(DEVICE, "js", "panel.js")).read()))
+route = next(b for b in boxes.values() if b.get("text", "").startswith("route ui act"))
+check(panel_out <= set(route["text"].split()[1:]), f"every panel message is routed: {sorted(panel_out)}")
+check(by_text(boxes, "send otb.link.out") and by_text(boxes, "receive otb.link.in"), "link: sends out, receives in")
+check(any(boxes[s[0]].get("text") == "midiin" and boxes[d[0]].get("text") == "midiout" for s, d in lines),
+      "clips on the track still reach the unit (midiin -> midiout)")
+
+# ------------------------------------------------------------------ OT Crossfader
+boxes, lines = load("OT Crossfader")
+check(by_text(boxes, "send otb.link.in") and by_text(boxes, "receive otb.link.out"), "crossfader link: the mirror image")
+check(by_text(boxes, "route " + " ".join(map(str, xf_index))), f"crossfader uses model indices {xf_index}")
+check(not by_text(boxes, "midiout"), "the crossfader device sends no MIDI itself")
+
+print(f"\npatcher checks: {'all passed' if not failures else str(len(failures)) + ' FAILED'}")
+sys.exit(1 if failures else 0)
