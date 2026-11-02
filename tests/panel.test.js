@@ -252,3 +252,28 @@ test('assumed vs confirmed: a mute the unit has not sent back is drawn hollow', 
     const solid = d.paint().out.filter((o) => /stroke="rgba\(255,61,51/.test(o)).length;
     assert.ok(hollow > solid, `${hollow} red outlines while assumed, ${solid} once heard`);
 });
+
+const PERF = path.join(__dirname, '..', 'device', 'otperf.js');
+
+test('PERF window: big readouts at no less than the floor; fader drag and mute tiles go through the parameters', () => {
+    const d = load(PERF, {width: 720, height: 260});
+    d.ctx.bang();
+    const v = new Array(m.PARAM_COUNT).fill(0);
+    v[m.IDX_BANK] = 1; v[m.IDX_PATTERN] = 2; v[m.IDX_SCENE_B] = 9;
+    d.msg('vals', ...v);
+    d.msg('bpm', 128);
+    ['chans', 'syncstatus', 'rx', 'tx'].forEach((n) => d.msg(n, 1));    // the panel's other messages are ignored
+    d.msg('param', 'syncrun', 1);
+    d.live.notify('is_playing', 1);
+    let g = d.paint();
+    for (const s of ['B03', '128.0', '10', 'RUNNING']) assert.ok(g.texts.includes(s), s);
+    assert.ok(Math.min(...g.sizes) >= 8.5);
+    click(d, 'mute', m.trackParam(2, 49));
+    assert.deepEqual(sent(d).pop(), ['ui', m.trackParam(2, 49), 1]);
+    const f = find(d, 'xfader');
+    d.ctx.onclick((f.x + f.w - 12) * d.ctx.geom.scale + d.ctx.geom.ox, at(d, f)[1], 1);
+    assert.deepEqual(sent(d).pop(), ['ui', m.IDX_XFADE, 127]);
+    d.msg('unit', 0);
+    g = d.paint();
+    assert.ok(g.texts.includes('NOT CONNECTED') && g.texts.includes('NO UNIT'));
+});

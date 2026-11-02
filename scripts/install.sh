@@ -6,6 +6,6 @@ DEST="$HOME/Music/Music Production/Samples/User Library/Presets/MIDI Effects/Max
 sh "$ROOT/scripts/build.sh" >/dev/null
 mkdir -p "$DEST"
 cd "$ROOT/device"
-cp "Octatrack Bridge.amxd" "OT Crossfader.amxd" otpanel.js otcore.js otxfpanel.js otsync.js "$DEST/"
+cp "Octatrack Bridge.amxd" "OT Crossfader.amxd" otpanel.js otcore.js otxfpanel.js otperf.js otsync.js "$DEST/"
 rm -f "$DEST/otbridge.js"          # v0.3's core, replaced by otcore.js
 echo "installed -> $DEST"

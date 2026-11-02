@@ -9,24 +9,10 @@
    "modernui": 1
   },
   "classnamespace": "box",
-  "rect": [
-   80.0,
-   80.0,
-   1600.0,
-   900.0
-  ],
-  "openrect": [
-   0.0,
-   0.0,
-   540.0,
-   169.0
-  ],
   "openinpresentation": 1,
   "default_fontsize": 10.0,
   "default_fontface": 0,
   "default_fontname": "Arial",
-  "devicewidth": 540.0,
-  "description": "OT Crossfader \u2014 the Octatrack's crossfader and scene A/B, big, as their own automatable parameters. Needs an Octatrack Bridge in the set: it moves the Bridge's crossfader, which sends CC 48/55/56. Greys out with the Bridge while the Octatrack is not connected.",
   "boxes": [
    {
     "box": {
@@ -951,6 +937,20 @@
    }
   ],
   "dependency_cache": [],
-  "autosave": 0
+  "autosave": 0,
+  "rect": [
+   80.0,
+   80.0,
+   1600.0,
+   900.0
+  ],
+  "openrect": [
+   0.0,
+   0.0,
+   540.0,
+   169.0
+  ],
+  "devicewidth": 540.0,
+  "description": "OT Crossfader \u2014 the Octatrack's crossfader and scene A/B, big, as their own automatable parameters. Needs an Octatrack Bridge in the set: it moves the Bridge's crossfader, which sends CC 48/55/56. Greys out with the Bridge while the Octatrack is not connected."
  }
 }

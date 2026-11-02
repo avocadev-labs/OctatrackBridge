@@ -7,6 +7,8 @@
   params  317 hidden live.numbox parameters p0..p316, one per controllable CC (model.js order): Live automates and
           records them; core.js reaches each by its scripting name
   sync    js otsync.js: Live's tempo both ways, Start/Stop to the unit, RESYNC on the next bar
+  perf    [p OTPerf]: a floating window (otperf.js) with big crossfader/scenes, pattern, BPM, bar.beat and mutes,
+          opened by the PERF key through pcontrol; reopened on load when it was left open
   banks   live.banks: Push bank 0 = the selected track's LEVEL, page A-F and CUE LVL; then XF/scenes and mixer rows
   link    [send otb.link.out] / [receive otb.link.in]: the OT Crossfader device on any track
   midi    midiin -> core (and straight through to midiout, so clips on the track still play the unit)
@@ -21,7 +23,8 @@ from maxpat import HERE, Patch, join_scripts, param
 
 NAME = "Octatrack Bridge"
 H = 169
-PANEL_JS, CORE_JS = "otpanel.js", "otcore.js"
+PANEL_JS, CORE_JS, PERF_JS = "otpanel.js", "otcore.js", "otperf.js"
+PERF_W, PERF_H = 720, 260
 LINK_OUT, LINK_IN = "otb.link.out", "otb.link.in"
 POLL_MS = 2000
 
@@ -104,6 +107,38 @@ def device_width(p, thisdevice, m):
     return as_int
 
 
+def perf_window(p, m):
+    """The floating PERF window: [p OTPerf] holding one jsui (otperf.js). Its loadbang makes the window float before
+    it is ever opened (a normal window would knock Live out of full screen). Inlet 0: the panel's messages; inlet 1:
+    [pcontrol] (open / close). The stored 'perfwin' value drives pcontrol, so a window left open reopens on load.
+    @return (subpatcher box, the box the stored value goes into)"""
+    inner = Patch(PERF_W, PERF_H)
+    face = inner.box("jsui", 20, 120, PERF_W, PERF_H, pres=[0, 0, PERF_W, PERF_H], filename=PERF_JS,
+                     parameter_enable=0, border=0, numinlets=1, numoutlets=1, outlettype=[""], varname="perf")
+    feed = inner.box("inlet", 20, 20, 30, 30, numinlets=0, numoutlets=1, outlettype=[""], comment="panel messages")
+    inner.box("inlet", 80, 20, 30, 30, numinlets=0, numoutlets=1, outlettype=[""], comment="pcontrol")
+    out = inner.box("outlet", 20, 420, 30, 30, numinlets=1, numoutlets=0, comment="ui <i> <v>")
+    inner.line(feed, face)
+    inner.line(face, out)
+    float_it = inner.message("window flags float, window flags nozoom, window exec", 300, 60)
+    boot = inner.obj("loadbang", 300, 20, 1, 1, ["bang"])
+    window = inner.obj("thispatcher", 300, 100, 1, 2, ["", ""])
+    inner.line(boot, float_it)
+    inner.line(float_it, window)
+    sub = p.subpatcher("OTPerf", inner, 760, 700, 2, 1)
+    control = p.obj("pcontrol", 760, 670, 1, 1)
+    p.line(control, sub, 0, 1)
+    as_int = p.obj("i", 760, 580, 2, 1, ["int"])
+    choose = p.obj("sel 1", 760, 610, 2, 2, ["bang", ""])
+    p.line(as_int, choose)
+    show, hide = p.message("open", 760, 640), p.message("close", 820, 640)
+    p.line(choose, show, 0)
+    p.line(choose, hide, 1)
+    p.line(show, control)
+    p.line(hide, control)
+    return sub, as_int
+
+
 def build():
     m = model()
     W = m["wide"]
@@ -165,11 +200,13 @@ def build():
         p.line(ui, pre)
         p.line(pre, core)
 
+    perf, perf_in = perf_window(p, m)
+
     # panel state (stored, not automated): where it goes besides echoing back into the panel
     settings = [("track", "Track", 0, 7, 0, (core, "sel")), ("page", "Page", 0, m["pages"] - 1, 0, (core, "setpage")),
                 ("layer", "TrigLayer", 0, m["layers"] - 1, 0, None),
                 ("compact", "Compact", 0, 1, 0, (device_width(p, thisdevice, m), None)),
-                ("perfwin", "PerfWindow", 0, 1, 0, None),
+                ("perfwin", "PerfWindow", 0, 1, 0, (perf_in, None)),
                 ("syncbpm", "SyncBPM", 0, 1, 1, (sync, "link")), ("syncrun", "SyncRun", 0, 1, 0, (sync, "run")),
                 ("chmode", "ChMode", 0, 1, 0, (core, "chmode")), ("first", "FirstCh", 1, 9, 1, (core, "first")),
                 ("auto", "AutoCh", 1, 16, 10, (core, "auto")), ("pcch", "PCCh", 1, 16, 9, (core, "pcch"))]
@@ -178,6 +215,7 @@ def build():
     route = p.obj("route " + " ".join([a[0] for a in actions] + ["realign"] + [s[0] for s in settings]), 20, 900, 1,
                   len(settings) + fixed + 1, w=620)
     p.line(panel, route)
+    p.line(perf, route)
     for k, (sel, target) in enumerate(actions):
         pre = p.obj(f"prepend {sel}", 20 + 80 * k, 940, 1, 1)
         p.line(route, pre, k)
@@ -199,7 +237,14 @@ def build():
         elif target:
             p.line(ui, target[0])
 
+    # the PERF window hears everything the panel hears
+    for line in list(p.lines):
+        src, dst = line["patchline"]["source"], line["patchline"]["destination"]
+        if dst == [panel, 0]:
+            p.line(src[0], perf, src[1], 0)
+
     join_scripts(os.path.join(HERE, PANEL_JS), "model.js", "perfstyle.js", "draw.js", "panel.js", "offline.js")
+    join_scripts(os.path.join(HERE, PERF_JS), "model.js", "perfstyle.js", "draw.js", "perf.js", "offline.js")
     join_scripts(os.path.join(HERE, CORE_JS), "model.js", "connection.js", "core.js")
     desc = ("Octatrack Bridge — the Octatrack MKII's face in Live: T1-T8, the LCD, SRC/AMP/LFO/FX1/FX2 pages, LEVEL "
             "and knobs A-F, the crossfader with scenes A/B, 16 trig keys (mute/cue, scene, pattern, bank pick), "

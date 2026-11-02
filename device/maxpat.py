@@ -42,17 +42,29 @@ class Patch:
     def line(self, src, dst, outlet=0, inlet=0):
         self.lines.append({"patchline": {"source": [src, outlet], "destination": [dst, inlet]}})
 
+    def subpatcher(self, name, inner, x, y, nin, nout):
+        """A [p name] box holding another Patch; its window opens at inner's size, in presentation. @return its id."""
+        return self.box("newobj", x, y, max(60, 7 * len(name) + 20), 22, f"p {name}", numinlets=nin, numoutlets=nout,
+                        outlettype=[""] * nout, patcher=inner.patcher(window=True))
+
+    def patcher(self, window=False, description=""):
+        """The patcher dictionary. window=True: a subpatcher window (no toolbar), else the device itself."""
+        d = {"fileversion": 1,
+             "appversion": {"major": 9, "minor": 1, "revision": 5, "architecture": "x64", "modernui": 1},
+             "classnamespace": "box", "openinpresentation": 1,
+             "default_fontsize": 10.0, "default_fontface": 0, "default_fontname": "Arial",
+             "boxes": self.boxes, "lines": self.lines, "dependency_cache": [], "autosave": 0}
+        if window:
+            d.update({"rect": [120.0, 120.0, 120.0 + self.width, 120.0 + self.height], "toolbarvisible": 0})
+        else:
+            d.update({"rect": [80.0, 80.0, 1600.0, 900.0],
+                      "openrect": [0.0, 0.0, float(self.width), float(self.height)],
+                      "devicewidth": float(self.width), "description": description})
+        return d
+
     def save(self, folder, name, description):
         """Writes <name>.maxpat and <name>.amxd into folder. @return the .amxd path."""
-        patcher = {"patcher": {
-            "fileversion": 1,
-            "appversion": {"major": 9, "minor": 1, "revision": 5, "architecture": "x64", "modernui": 1},
-            "classnamespace": "box", "rect": [80.0, 80.0, 1600.0, 900.0],
-            "openrect": [0.0, 0.0, float(self.width), float(self.height)], "openinpresentation": 1,
-            "default_fontsize": 10.0, "default_fontface": 0, "default_fontname": "Arial",
-            "devicewidth": float(self.width), "description": description,
-            "boxes": self.boxes, "lines": self.lines, "dependency_cache": [], "autosave": 0}}
-        text = json.dumps(patcher, indent=1)
+        text = json.dumps({"patcher": self.patcher(description=description)}, indent=1)
         with open(os.path.join(folder, f"{name}.maxpat"), "w") as f:
             f.write(text)
         body = text.encode()

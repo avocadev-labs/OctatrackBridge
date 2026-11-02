@@ -91,3 +91,13 @@ shot("bridge-midi-layer", "otpanel.js", 1500, 169, (d) => {
     d.msg("param", "layer", 2);
     d.msg("resync", 1);
 });
+shot("perf-window", "otperf.js", 720, 260, (d) => {
+    const v = demoValues();
+    v[m.trackParam(0, 49)] = 1;
+    d.msg("vals", ...v);
+    d.msg("heard", m.trackParam(0, 49), 1);
+    d.msg("bpm", 128);
+    d.msg("param", "syncrun", 1);
+    d.live.notify("is_playing", 1);
+    d.live.notify("current_song_time", 37.2);
+});

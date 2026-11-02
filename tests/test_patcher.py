@@ -100,6 +100,26 @@ check(any(s[0] == compact and boxes[d[0]].get("text") == "i" for s, d in lines),
       "the stored Compact value drives the width (re-sent whenever Live recalls it)")
 check(by_text(boxes, "prepend resync"), "otsync's RESYNC pending reaches the panel")
 
+sub = next(i for i, b in boxes.items() if b.get("text") == "p OTPerf")
+inner = {b["box"]["id"]: b["box"] for b in boxes[sub]["patcher"]["boxes"]}
+inner_edges = {(l["patchline"]["source"][0], l["patchline"]["destination"][0]) for l in boxes[sub]["patcher"]["lines"]}
+face = [b for b in inner.values() if b["maxclass"] == "jsui"]
+check(len(face) == 1 and os.path.exists(os.path.join(DEVICE, face[0]["filename"])), "PERF window: one jsui, otperf.js")
+flags = next(i for i, b in inner.items() if "window flags float" in b.get("text", ""))
+check((next(i for i, b in inner.items() if b.get("text") == "loadbang"), flags) in inner_edges
+      and (flags, next(i for i, b in inner.items() if b.get("text") == "thispatcher")) in inner_edges,
+      "PERF window floats: loadbang -> window flags float ... exec -> thispatcher, before it is opened")
+check(any(s[0] == by_text(boxes, "pcontrol")[0] and d == [sub, 1] for s, d in lines), "pcontrol opens the window")
+perfwin = next(i for i, b in boxes.items() if b.get("varname") == "PerfWindow")
+check(any(s[0] == perfwin and boxes[d[0]].get("text") == "i" for s, d in lines),
+      "the stored PerfWindow value reopens the window on load")
+panel_box = next(i for i, b in boxes.items() if b["maxclass"] == "jsui")
+fed_panel = {s[0] for s, d in lines if d == [panel_box, 0]}
+fed_perf = {s[0] for s, d in lines if d == [sub, 0]}
+check(fed_panel and fed_panel == fed_perf, f"the PERF window hears all {len(fed_panel)} sources the panel hears")
+check((sub, next(i for i, b in boxes.items() if b.get("text", "").startswith("route ui act"))) in edges,
+      "its clicks are routed like the panel's")
+
 # ------------------------------------------------------------------ OT Crossfader
 boxes, lines = load("OT Crossfader")
 check(by_text(boxes, "send otb.link.in") and by_text(boxes, "receive otb.link.out"), "crossfader link: the mirror image")
