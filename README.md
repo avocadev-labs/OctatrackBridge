@@ -2,25 +2,28 @@
 
 Two MIDI effects, installed together in `User Library/Presets/MIDI Effects/Max MIDI Effect/Octatrack Bridge`:
 
-- **Octatrack Bridge** (1500 px): the Octatrack's face in Live, laid out after the unit (elektron.se top view), with
-  every controllable CC as an automatable Live parameter.
+- **Octatrack Bridge** (1500 px, or 900 px COMPACT): the Octatrack's face in Live, laid out after the unit
+  (elektron.se top view), with every controllable CC as an automatable Live parameter, Push banks and a floating
+  PERF window.
 - **OT Crossfader** (540 px): just the crossfader and scene A/B, big, on any track. It drives the Bridge.
 
 ## The Bridge face
 
 | Area | What it does |
 |---|---|
-| **T1–T4 \| LCD \| T5–T8** | Click a track key to show it. Option-click = mute, Cmd-click = cue. Red/amber dots under each key = muted/cued. |
+| **T1–T4 \| LCD \| T5–T8** | Click a track key to show it. Option-click = mute, Shift-click = solo, Cmd-click = cue. The three LEDs in each key = mute (red), solo (blue), cue (amber); an outline instead of a lit dot means the state was sent but the unit has not sent it back (assumed). |
 | **LCD** | Track, page, LEVEL bar, pattern; the page's six knobs with values (drag or scroll them here too); bottom line = scenes, crossfader, what the trigs do. |
-| **SRC AMP LFO FX1 FX2** | The page the knobs edit. SRC names are the Flex/Static machine's; FX pages show A–F (the effect type lives on the unit). |
+| **SRC AMP LFO FX1 FX2 PU** | The page the knobs edit. SRC names are the Flex/Static machine's; FX pages show A–F (the effect type lives on the unit). PU is not a unit page: knobs A/B = the pickup input levels AB / CD (CC 57 / 58). |
 | **LEVEL, A B C / CUE, D E F** | The selected track's main level (CC 46), cue level (CC 47) and the page's knobs (CC 16–45). Drag, or scroll (Shift = 10). |
 | **Crossfader, A, B** | Drag anywhere on the strip (CC 48). Click **A** or **B**, then a trig key picks the scene for that slot (CC 55 / 56). |
-| **Trig keys 1–16** | Mute T1–T8 / cue T1–T8 (CC 49 / 51). In A, B, PTN or BANK mode they pick the scene, pattern or bank. |
+| **Trig keys 1–16** | What they do depends on the layer chosen at bottom right: **MUTE** = mute T1–T8 / cue T1–T8 (CC 49 / 51); **SOLO** = solo T1–T8 (CC 50); **MIDI** = the unit's MIDI tracks 1–8 mute / solo (CC 112–127, AUTO); **PLAY** = track play notes 24–31 / sample trig notes 36–43; **REC** = recorder and pickup notes 60–71 (combo, IN AB, IN CD, SRC3, pickup play/stop, multiply, mute, cue, active track up/down, seq sync, sync+start), then sequencer STOP / START / RESTART (33 / 34 / 35). In A, B, PTN or BANK mode they pick the scene, pattern or bank. |
 | **PTN, BANK, A05** | Pattern and bank by Program Change (CC 0 picks A–H / I–P) on the PC channel. |
 | **YES / NO / DUMP** | Arm / disarm the selected track's one-shot trigs (CC 52); Option = recorder trigs (CC 53), Shift = all (CC 54). DUMP asks the unit for its values (CC 61). |
-| **SYNC** | BPM = Live's tempo (two-way with SYNC BPM); SYNC RUN sends Start/Stop; RESYNC restarts the unit on the next bar (`device/otsync.js`). |
+| **SYNC strip** (right edge) | RUN lamp (red = Live plays), BPM = Live's tempo (two-way with SYNC BPM), bar.beat, and the unit word: RUNNING / STOPPED (hollow: assumed, the unit never reports its transport), FREE (SYNC RUN off), RESYNC (amber, waiting for the bar), NO UNIT. SYNC RUN sends Start/Stop; RESYNC restarts the unit on the next bar (`device/otsync.js`). |
 | **● ▶ ■** | Live's arrangement record, play, stop. **●** is how knob moves get recorded as automation. |
-| **CHANNELS** | `T1-8 = CH` sends each track's CCs on its own channel (FIRST…FIRST+7); `AUTO ONLY` sends everything on the AUTO channel, which reaches only the unit's active track. Crossfader and scenes always use AUTO. |
+| **PERF** | Opens a floating window (720×260): crossfader with scenes A/B, pattern, BPM, bar.beat, unit word, the eight track mutes (click / drag them there too). Left open, it reopens when the set loads. |
+| **COMPACT / WIDE** | 900 px: track keys, LCD, page keys, knobs, trig keys and the SYNC strip, without the left block and the big crossfader (put an OT Crossfader next to it). Stored with the set and re-sent on load (Live does not save a device's width), so a compact device may show wide for a moment while loading. |
+| **CHANNELS** | `T1-8 = CH` sends each track's CCs on its own channel (FIRST…FIRST+7); `AUTO ONLY` sends everything on the AUTO channel, which reaches only the unit's active track. Crossfader and scenes are always sent on AUTO, and heard on every channel (the unit sends them on its lowest audio-track channel). |
 
 ## Connection status
 
@@ -30,6 +33,25 @@ USB port (`Elektron Octatrack DPS-1`, matched on "octatrack", any case). If it i
 from the unit in the last 4 s also counts as connected (DIN through another interface). If Max lists no ports at all
 inside Live, the track's Live MIDI routing choices are used instead. The OT Crossfader gets the same report over
 `otb.link.out` and greys with it (`device/js/connection.js`, `offline.js`).
+
+## Colour language and readability
+
+Shared with the other hardware faces (`device/js/perfstyle.js`): red = playing / sent, green = confirmed / on,
+amber = pending, grey = off, and an outline (hollow) for a state the unit cannot confirm. No text below 8.5 px (longer
+text is cut with "…"), state words 12 px, BPM 20 px, LEDs r 3.5, keys at least 16 px tall. The faces repaint only
+when something they show changes; the shell is a cached 2x image.
+
+## Push banks
+
+Bank 1 follows the panel: the selected track's LEVEL, the page's A–F and CUE LVL (`T3 SRC`), like the unit's knobs.
+Then XF SCENES (crossfader, scene A/B, bank, pattern), LEVELS, CUE LVL, MUTES, SOLOS, CUES, MIDI MUTE, MIDI SOLO
+(`live.banks`, written by `core.js` on load).
+
+## PLAY / REC notes
+
+They use the unit's STANDARD note map and go out on the selected track's TRIG CH (AUTO in AUTO ONLY mode; track
+up/down always on AUTO). **The unit ignores them unless PROJECT > MIDI > CHANNELS has a TRIG CH (or the AUTO
+CHANNEL) set and that track's NOTE MAP is STANDARD.** Recorder notes act on the unit's active track.
 
 ## Automation (317 parameters)
 
@@ -60,7 +82,7 @@ which sends the CCs; the Bridge's own changes come back (`otb.link.out`) and are
 ## Build, test, install
 
 ```
-sh scripts/test.sh                 # build + model/core/panel tests + otsync + patcher checks
+sh scripts/test.sh                 # build + model/core/panel/perfstyle tests + otsync + patcher checks
 sh scripts/install.sh              # build + copy both devices and their scripts into the User Library
 node scripts/render_preview.js     # build/preview-*.png, the faces without Max
 ```
@@ -70,7 +92,8 @@ node scripts/render_preview.js     # build/preview-*.png, the faces without Max
 | `device/js/model.js` | the MIDI surface as pure rules: parameter layout, names, channels, Program Change, trig modes |
 | `device/js/core.js` | parameters ↔ MIDI (built into `otcore.js`) |
 | `device/js/connection.js`, `offline.js` | is the unit connected (pure rules) / the grey NOT CONNECTED veil both faces draw |
-| `device/js/panel.js`, `xfpanel.js` | the two faces (built into `otpanel.js`, `otxfpanel.js`) |
+| `device/js/perfstyle.js`, `draw.js` | the shared look: colour language, readability floor, widths, bar.beat, unit word / drawing helpers |
+| `device/js/panel.js`, `xfpanel.js`, `perf.js` | the three faces (built into `otpanel.js`, `otxfpanel.js`, `otperf.js`) |
 | `device/otsync.js` | SYNC: tempo, Start/Stop, RESYNC |
 | `device/build_bridge.py`, `build_crossfader.py`, `maxpat.py` | generate the `.maxpat` / `.amxd` files; edit these, never the generated files |
 | `ot_import.py`, `ot_scenes.py`, `ot_transfer.py`, `ot_monitor.py`, `ot_routing.py`, `ot_diag.py` | card snapshot import, bank parser, transfer, MIDI monitor, routing model, diagnostics (CLI) |
