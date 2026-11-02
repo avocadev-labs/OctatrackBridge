@@ -80,6 +80,17 @@ scan_msgs = [i for i, b in boxes.items() if b["maxclass"] == "message" and b.get
 check(len(scan_msgs) == 2 and all((i, core) in edges for i in scan_msgs), "each scan is framed by portscan / portsdone")
 check(by_text(boxes, "qmetro"), "the port scan repeats on a low-priority qmetro")
 
+banks = by_text(boxes, "live.banks")
+check(len(banks) == 1 and any(s == [core, 3] and d[0] == banks[0] for s, d in lines),
+      "Push banks: the core's outlet 3 drives one live.banks")
+answer = by_text(boxes, "prepend bankcount")
+check(answer and (by_text(boxes, "route count")[0], answer[0]) in edges and (answer[0], core) in edges,
+      "live.banks' count comes back to the core as 'bankcount'")
+long_names = set(model("Array.from({length:m.PARAM_COUNT},(_, i)=>m.paramLongName(i))"))
+check(long_names <= {b["saved_attribute_attributes"]["valueof"]["parameter_longname"]
+                     for b in boxes.values() if "saved_attribute_attributes" in b},
+      "every parameter's Live name is the one live.banks is given (model.paramLongName)")
+
 # ------------------------------------------------------------------ OT Crossfader
 boxes, lines = load("OT Crossfader")
 check(by_text(boxes, "send otb.link.in") and by_text(boxes, "receive otb.link.out"), "crossfader link: the mirror image")

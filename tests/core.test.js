@@ -117,3 +117,26 @@ test("port scan: an empty Max list falls back to the track's Live routing names"
     d.ctx.portsdone();
     assert.deepEqual(toPanel(d), [['unit', 0]]);
 });
+
+test('Push banks: getcount on init; existing banks edited, missing created, extras deleted; bank 0 follows', () => {
+    const d = load(CORE);
+    d.ctx.init();
+    const banks = () => d.out.filter((o) => o[0] === 3).map((o) => o.slice(1));
+    assert.deepEqual(banks(), [['getcount']]);
+    d.out.length = 0;
+    d.ctx.sel(4);
+    assert.deepEqual(banks(), [], 'nothing edited before live.banks answered');
+    d.ctx.bankcount(11);
+    const msgs = banks();
+    assert.deepEqual(msgs.map((x) => x[0] + ' ' + x[1]),
+        ['edit 0', 'edit 1', 'edit 2', 'edit 3', 'edit 4', 'edit 5', 'edit 6', 'edit 7', 'edit 8', 'delete 10', 'delete 9']);
+    assert.equal(msgs[0][2], 'T5 SRC');
+    d.out.length = 0;
+    d.ctx.setpage(3);
+    assert.deepEqual(banks(), [m.bankMessage('edit', 0, m.selectedBank(4, 3))]);
+    const fresh = load(CORE);
+    fresh.ctx.init();
+    fresh.out.length = 0;
+    fresh.ctx.bankcount(0);
+    assert.ok(fresh.out.every((o) => o[1] === 'new'), 'a new device creates every bank');
+});

@@ -77,3 +77,31 @@ test('trig keys: 1-8 mute, 9-16 cue; scene / pattern / bank modes pick by key', 
     values[m.trackParam(5, 49)] = 1;
     assert.equal(m.trigLit('', 5, values), true);
 });
+
+test('panel pages: the five unit pages, then PU (pickup levels CC 57/58) with four empty knobs', () => {
+    assert.deepEqual(m.PANEL_PAGES.map((p) => p.label), ['SRC', 'AMP', 'LFO', 'FX1', 'FX2', 'PU']);
+    assert.equal(m.pageKnobParam(2, 1, 3), m.knobParam(2, 1, 3));
+    assert.deepEqual([0, 1, 2].map((k) => m.pageKnobParam(4, 5, k)), [m.trackParam(4, 57), m.trackParam(4, 58), -1]);
+});
+
+test('Push banks: bank 0 = selected track LEVEL + page A-F + CUE LVL; fixed XF/scene and mixer banks', () => {
+    const b0 = m.selectedBank(2, 0);
+    assert.equal(b0.name, 'T3 SRC');
+    assert.deepEqual(b0.params.map(m.paramName), ['T3 LEVEL', 'T3 SRC A', 'T3 SRC B', 'T3 SRC C', 'T3 SRC D',
+        'T3 SRC E', 'T3 SRC F', 'T3 CUE LVL']);
+    const banks = m.allBanks(0, 5);
+    assert.deepEqual(banks.map((b) => b.name), ['T1 PU', 'XF SCENES', 'LEVELS', 'CUE LVL', 'MUTES', 'SOLOS', 'CUES',
+        'MIDI MUTE', 'MIDI SOLO']);
+    assert.deepEqual(banks[1].params.slice(0, 5), [m.IDX_XFADE, m.IDX_SCENE_A, m.IDX_SCENE_B, m.IDX_BANK, m.IDX_PATTERN]);
+    assert.equal(m.paramName(banks[8].params[7]), 'MIDI 8 SOLO');
+    banks.forEach((b) => assert.ok(b.params.length <= 8 && b.name.length <= 12, b.name));
+});
+
+test('live.banks messages use the Live parameter names; edit names every slot; empty slots are "-"', () => {
+    const bank = {name: 'T1 PU', params: [m.trackParam(0, 46), m.trackParam(0, 57), -1]};
+    assert.deepEqual(m.bankMessage('new', 0, bank),
+        ['new', 0, 'T1 PU', 'OT T1 LEVEL', 'OT T1 PU AB', '-', '-', '-', '-', '-', '-']);
+    const edit = m.bankMessage('edit', 0, bank);
+    assert.deepEqual(edit.slice(0, 7), ['edit', 0, 'T1 PU', 0, 'OT T1 LEVEL', 1, 'OT T1 PU AB']);
+    assert.equal(edit.length, 3 + 16);
+});

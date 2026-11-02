@@ -3,12 +3,14 @@
 // Every controllable CC is a Live parameter named p<index> (model.js order), so Live can automate and record it.
 // inlet 0: init | p <i> <v> (a parameter changed) | ui <i> <v> (panel edit) | sel <track> | chmode|first|auto|pcch <v>
 //          | act <name> | send | link <sel> <v> (from the OT Crossfader device) | hello (panel wants every value)
-//          | portscan, port <name…>, portsdone (one [midiinfo] scan, every POLL_MS)
+//          | portscan, port <name…>, portsdone (one [midiinfo] scan, every POLL_MS) | page <p> (panel page)
+//          | bankcount <n> (live.banks' answer to getcount)
 // inlet 1: MIDI bytes from [midiin]
 // outlet 0: MIDI bytes -> [midiout]   outlet 1: panel   outlet 2: link -> the OT Crossfader device
+// outlet 3: live.banks (Push): every bank is rewritten on init, bank 0 again on each track / page change
 // After every scan both the panel and the link get "unit 1|0": is the Octatrack connected (connection.js).
 // Nothing is transmitted until ARM_MS after load, so recalling a set never sends anything.
-inlets = 2; outlets = 3;
+inlets = 2; outlets = 4;
 
 var ARM_MS = 800;
 var values = [];
@@ -22,10 +24,14 @@ var device = null;          // this device's patcher, for getnamed("p<i>")
 var scanned = [];           // port names of the scan in progress
 var lastRxAt = -1e9;        // when the unit last sent a CC / Program Change
 var track = null;           // LiveAPI on this device's track: its MIDI routing lists name the ports Live sees
+var page = 0;               // the panel page (PANEL_PAGES): Push bank 0 follows it and the selected track
+var banksReady = false;     // live.banks has answered getcount: banks exist and bank 0 can be edited
 
 function init() {
     armed = false;
+    banksReady = false;
     device = this.patcher || null;
+    outlet(3, "getcount");
     if (typeof Task === "function") new Task(function () { armed = true; }, this).schedule(ARM_MS);
     else armed = true;
 }
@@ -65,7 +71,25 @@ function setParam(i, v) {
     else p(i, v);                       // node tests: no patcher
 }
 
-function sel(t) { selected = Math.max(0, Math.min(TRACKS - 1, Math.round(t))); }
+function sel(t) { selected = Math.max(0, Math.min(TRACKS - 1, Math.round(t))); followBank(); }
+function setpage(v) { page = Math.max(0, Math.min(PANEL_PAGES.length - 1, Math.round(v))); followBank(); }
+
+// ------------------------------------------------------------------ Push banks
+
+/**
+ * live.banks reported how many banks the device holds (saved with it): edit those, create the missing ones, drop
+ * the rest, so a set saved with an older layout ends up with exactly allBanks().
+ */
+function bankcount(n) {
+    var banks = allBanks(selected, page);
+    for (var b = 0; b < banks.length; b++) outlet(3, bankMessage(b < n ? "edit" : "new", b, banks[b]));
+    for (var d = n - 1; d >= banks.length; d--) outlet(3, "delete", d);
+    banksReady = true;
+}
+
+function followBank() {
+    if (banksReady) outlet(3, bankMessage("edit", 0, selectedBank(selected, page)));
+}
 function chmode(v) { chans.mode = v ? "auto" : "track"; status(); }
 function first(v) { chans.first = Math.max(1, Math.min(16 - TRACKS + 1, Math.round(v))); status(); }
 function auto(v) { chans.auto = Math.max(1, Math.min(16, Math.round(v))); status(); }
@@ -172,6 +196,7 @@ function bytes(list) {
 if (typeof module !== "undefined") {
     module.exports = {init: init, hello: hello, p: p, ui: ui, sel: sel, chmode: chmode, first: first, auto: auto,
         pcch: pcch, send: send, act: act, link: link, midiByte: midiByte, values: values, chans: chans,
+        setpage: setpage, bankcount: bankcount,
         portscan: portscan, port: port, portsdone: portsdone,
         arm: function () { armed = true; }};
 }

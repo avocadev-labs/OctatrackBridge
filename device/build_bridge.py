@@ -6,6 +6,7 @@
   params  317 hidden live.numbox parameters p0..p316, one per controllable CC (model.js order): Live automates and
           records them; core.js reaches each by its scripting name
   sync    js otsync.js: Live's tempo both ways, Start/Stop to the unit, RESYNC on the next bar
+  banks   live.banks: Push bank 0 = the selected track's LEVEL, page A-F and CUE LVL; then XF/scenes and mixer rows
   link    [send otb.link.out] / [receive otb.link.in]: the OT Crossfader device on any track
   midi    midiin -> core (and straight through to midiout, so clips on the track still play the unit)
   ports   qmetro -> [midiinfo] every POLL_MS: the port names go to the core, which greys the panel (and the OT
@@ -25,20 +26,22 @@ POLL_MS = 2000
 
 
 def model():
-    """Parameter count, names and ranges straight from model.js, so the patcher can never disagree with it."""
+    """Parameters (short name, Live name, max, toggle) and the panel page count straight from model.js, so the
+    patcher can never disagree with it."""
     code = ("const m=require('./js/model.js');const a=[];for(let i=0;i<m.PARAM_COUNT;i++)"
-            "a.push([m.paramName(i),m.paramMax(i),m.isToggle(i)]);console.log(JSON.stringify(a))")
+            "a.push([m.paramName(i),m.paramLongName(i),m.paramMax(i),m.isToggle(i)]);"
+            "console.log(JSON.stringify({params:a,pages:m.PANEL_PAGES.length}))")
     return json.loads(subprocess.check_output(["node", "-e", code], cwd=HERE))
 
 
-def automated(p, i, name, hi, toggle, x, y):
+def automated(p, i, name, long, hi, toggle, x, y):
     """One controllable CC as a Live parameter (automatable, recorded, no presentation)."""
     if toggle:
-        attrs = param(name, "OT " + name, 2, enum=["off", "on"], initial=0)
+        attrs = param(name, long, 2, enum=["off", "on"], initial=0)
     elif hi == 15:
-        attrs = param(name, "OT " + name, 2, enum=[str(n) for n in range(1, 17)], initial=0)
+        attrs = param(name, long, 2, enum=[str(n) for n in range(1, 17)], initial=0)
     else:
-        attrs = param(name, "OT " + name, 1, initial=0, lo=0, hi=hi)
+        attrs = param(name, long, 1, initial=0, lo=0, hi=hi)
     return p.box("live.numbox", x, y, 44, 15, numinlets=1, numoutlets=2, outlettype=["", "float"],
                  parameter_enable=1, varname=f"p{i}", saved_attribute_attributes=attrs)
 
@@ -74,11 +77,23 @@ def port_scan(p, start, core):
         p.line(msg, core)
 
 
+def push_banks(p, core):
+    """live.banks for Push: the core writes every bank on init (after getcount) and bank 0 on track / page change."""
+    banks = p.obj("live.banks", 600, 400, 1, 1)
+    p.line(core, banks, 3)
+    count = p.obj("route count", 600, 430, 1, 2)
+    p.line(banks, count)
+    to_core = p.obj("prepend bankcount", 600, 460, 1, 1, w=120)
+    p.line(count, to_core)
+    p.line(to_core, core)
+
+
 def build():
+    m = model()
     p = Patch(W, H)
     panel = p.box("jsui", 20, 700, W, H, pres=[0, 0, W, H], filename=PANEL_JS, parameter_enable=0, border=0,
                   numinlets=1, numoutlets=1, outlettype=[""], varname="panel")
-    core = p.obj(f"js {CORE_JS}", 20, 400, 2, 3, w=120)
+    core = p.obj(f"js {CORE_JS}", 20, 400, 2, 4, w=120)
     sync = p.obj("js otsync.js", 400, 400, 1, 4, w=110)
     midiin = p.obj("midiin", 20, 300, 1, 1, ["int"])
     midiout = p.obj("midiout", 20, 470, 1, 0, [])
@@ -101,6 +116,7 @@ def build():
     p.line(init, sync)
     p.line(hello, core)
     port_scan(p, start, core)
+    push_banks(p, core)
 
     # link to the OT Crossfader device
     link_out = p.obj(f"send {LINK_OUT}", 200, 470, 1, 0, [])
@@ -122,15 +138,15 @@ def build():
     p.line(p_status, panel)
 
     # the 317 controllable CCs
-    for i, (name, hi, toggle) in enumerate(model()):
+    for i, (name, long, hi, toggle) in enumerate(m["params"]):
         x, y = 20 + 120 * (i % 12), 1100 + 50 * (i // 12)
-        ui = automated(p, i, name, hi, toggle, x, y)
+        ui = automated(p, i, name, long, hi, toggle, x, y)
         pre = p.obj(f"prepend p {i}", x, y + 22, 1, 1, w=80)
         p.line(ui, pre)
         p.line(pre, core)
 
     # panel state (stored, not automated): where it goes besides echoing back into the panel
-    settings = [("track", "Track", 0, 7, 0, (core, "sel")), ("page", "Page", 0, 4, 0, None),
+    settings = [("track", "Track", 0, 7, 0, (core, "sel")), ("page", "Page", 0, m["pages"] - 1, 0, (core, "setpage")),
                 ("syncbpm", "SyncBPM", 0, 1, 1, (sync, "link")), ("syncrun", "SyncRun", 0, 1, 0, (sync, "run")),
                 ("chmode", "ChMode", 0, 1, 0, (core, "chmode")), ("first", "FirstCh", 1, 9, 1, (core, "first")),
                 ("auto", "AutoCh", 1, 16, 10, (core, "auto")), ("pcch", "PCCh", 1, 16, 9, (core, "pcch"))]
