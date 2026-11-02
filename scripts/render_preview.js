@@ -64,3 +64,14 @@ shot("crossfader", "otxfpanel.js", 540, 169, (d) => {
     d.msg("val", m.IDX_SCENE_B, 9);
     d.msg("link");
 });
+shot("bridge-offline", "otpanel.js", 1500, 169, (d) => {
+    d.msg("vals", ...demoValues());
+    d.msg("param", "track", 2);
+    d.msg("unit", 0);
+});
+shot("crossfader-offline", "otxfpanel.js", 540, 169, (d) => {
+    d.msg("val", m.IDX_XFADE, 90);
+    d.msg("val", m.IDX_SCENE_A, 2);
+    d.msg("val", m.IDX_SCENE_B, 9);
+    d.msg("unit", 0);
+});

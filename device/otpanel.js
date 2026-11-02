@@ -1,5 +1,5 @@
 // model.js \u2014 the Octatrack MKII's MIDI surface as pure rules (ES5, no Max or Live calls), shared by the panel (jsui)
-// and the core (js); build_device.py prepends it to both and node tests require it directly.
+// and the core (js); the builders prepend it to both and node tests require it directly.
 // Facts: UM Appendix C.7 + ~/Documents/Research/reports/octatrack_midi_map.csv (OS 1.40C / OCTABAM1).
 
 var TRACKS = 8;
@@ -192,12 +192,13 @@ if (typeof module !== "undefined") {
         patternName: patternName, displayValue: displayValue, trigAction: trigAction, trigLit: trigLit};
 }
 
-// panel.js \u2014 the Octatrack MKII face (jsui, mgraphics, ES5). build_device.py prepends model.js -> otpanel.js.
+// panel.js \u2014 the Octatrack MKII face (jsui, mgraphics, ES5). build_bridge.py joins model.js + panel.js + offline.js
+// -> otpanel.js.
 // Laid out after the unit (elektron.se top view): track keys T1-T4 | LCD | T5-T8, page keys under the LCD, LEVEL and
 // data-entry knobs A-F, the crossfader between the SCENE A and SCENE B keys, 16 trig keys, transport and SYNC.
 // The panel holds no state of its own: it draws the parameter values core.js mirrors to it and asks for changes.
 // in:  vals <317 values> | val <i> <v> | param <name> <v> | chans <auto?> <first> <auto> <pc> | bpm <v>
-//      | syncstatus <text\u2026> | rx | tx
+//      | syncstatus <text\u2026> | rx | tx | unit <1|0> (core.js: is the Octatrack connected; 0 greys the face)
 // out: ui <i> <v> | act <name> | track|page|syncbpm|syncrun|chmode|first|auto|pcch <v> | bpm <v> | realign
 //      (patcher routes these to core.js, the hidden parameters and otsync.js)
 mgraphics.init();
@@ -224,6 +225,7 @@ var KNOB = {x: 576, pitch: 62, top: 28, bottom: 80, r: 16};
 var XF = {x: 830, w: 410, keyW: 58, keyH: 54, y: 16};
 var TRIG = {x: 548, y: 127, w: 38, h: 34, gap: 5.3};
 var SIDE = {x: 1262, w: 228};
+var OFFLINE_AT = {x: 12, y: 27};    // the NOT CONNECTED pill, over the subtitle
 
 var C = {
     shellTop: [0.085, 0.085, 0.09, 1], shellBottom: [0.04, 0.04, 0.045, 1], key: [0.16, 0.16, 0.17, 1],
@@ -235,7 +237,8 @@ var C = {
 
 var state = {
     values: [], track: 0, page: 0, mode: "", chans: {auto: 0, first: 1, autoCh: 10, pc: 9}, bpm: 120,
-    syncbpm: 1, syncrun: 0, syncText: "", rxAt: -1e9, txAt: -1e9, pressAt: {}, playing: 0, recording: 0
+    syncbpm: 1, syncrun: 0, syncText: "", rxAt: -1e9, txAt: -1e9, pressAt: {}, playing: 0, recording: 0,
+    unit: 1                 // assume connected until the first port scan says otherwise: no grey flash on load
 };
 for (var v0 = 0; v0 < PARAM_COUNT; v0++) state.values.push(0);
 var hits = [];
@@ -294,6 +297,12 @@ function bpm(v) { state.bpm = v; mgraphics.redraw(); }
 function syncstatus() { state.syncText = arrayfromargs(arguments).join(" "); mgraphics.redraw(); }
 function rx() { state.rxAt = now(); }
 function tx() { state.txAt = now(); }
+
+function unit(v) {
+    if (state.unit === v) return;
+    state.unit = v;
+    mgraphics.redraw();
+}
 
 // ================================================================== drawing helpers
 
@@ -408,7 +417,7 @@ function drawLeft(t) {
     var x = 12;
     text("Octatrack", x, 24, 13, C.white, "left", "Arial");
     text("MKII", x + 92, 24, 9, C.dim, "left", "Arial");
-    text("BRIDGE \u00b7 DYNAMIC PERFORMANCE SAMPLER", x, 36, 4.6, C.dim, "left", null, 150);
+    if (state.unit) text("BRIDGE \u00b7 DYNAMIC PERFORMANCE SAMPLER", x, 36, 4.6, C.dim, "left", null, 150);  // else: the NOT CONNECTED pill
     // channel setup: click MODE, scroll/drag the numbers
     var ch = state.chans;
     text("CHANNELS", x, 54, 5.5, C.dim, "left");
@@ -621,6 +630,7 @@ function paint() {
     drawCrossfader(t);
     drawTrigKeys(t);
     drawSide(t);
+    if (!state.unit) drawOffline(VW, VH, OFFLINE_AT.x, OFFLINE_AT.y);
     g.restore();
 }
 
@@ -730,3 +740,35 @@ onwheel.local = 1;
 
 function onresize() { mgraphics.redraw(); }
 onresize.local = 1;
+
+// offline.js \u2014 the "unit not connected" veil shared by both faces (jsui, mgraphics, ES5). The builders join it into
+// otpanel.js and otxfpanel.js after the face itself, which calls drawOffline() last in paint(), so the veil covers
+// everything. It registers no hit areas: every control stays usable while the unit is away.
+
+var OFFLINE_VEIL = [0.2, 0.2, 0.21, 0.6];       // lifts the black, halves the lit: the face reads as switched off
+var OFFLINE_LABEL = "NOT CONNECTED";
+var OFFLINE_TEXT = [1.0, 0.66, 0.18, 1];        // the faces' amber
+var OFFLINE_PILL = [0.03, 0.03, 0.035, 0.92];
+
+/**
+ * Greys the whole face and puts a small NOT CONNECTED pill on it.
+ * @param w, h      the face's design size
+ * @param px, py    the pill's top-left corner, in design units
+ */
+function drawOffline(w, h, px, py) {
+    var g = mgraphics;
+    g.set_source_rgba(OFFLINE_VEIL[0], OFFLINE_VEIL[1], OFFLINE_VEIL[2], OFFLINE_VEIL[3]);
+    g.rectangle_rounded(0.5, 0.5, w - 1, h - 1, 12, 12);
+    g.fill();
+    g.select_font_face("Arial Bold");
+    g.set_font_size(8);
+    var tw = g.text_measure(OFFLINE_LABEL)[0];
+    g.set_source_rgba(OFFLINE_PILL[0], OFFLINE_PILL[1], OFFLINE_PILL[2], OFFLINE_PILL[3]);
+    g.rectangle_rounded(px, py, tw + 18, 14, 7, 7);
+    g.fill();
+    g.set_source_rgba(OFFLINE_TEXT[0], OFFLINE_TEXT[1], OFFLINE_TEXT[2], OFFLINE_TEXT[3]);
+    g.ellipse(px + 5, py + 4.5, 5, 5);
+    g.fill();
+    g.move_to(px + 13, py + 10.5);
+    g.show_text(OFFLINE_LABEL);
+}

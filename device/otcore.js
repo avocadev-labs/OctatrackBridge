@@ -1,5 +1,5 @@
 // model.js \u2014 the Octatrack MKII's MIDI surface as pure rules (ES5, no Max or Live calls), shared by the panel (jsui)
-// and the core (js); build_device.py prepends it to both and node tests require it directly.
+// and the core (js); the builders prepend it to both and node tests require it directly.
 // Facts: UM Appendix C.7 + ~/Documents/Research/reports/octatrack_midi_map.csv (OS 1.40C / OCTABAM1).
 
 var TRACKS = 8;
@@ -192,12 +192,64 @@ if (typeof module !== "undefined") {
         patternName: patternName, displayValue: displayValue, trigAction: trigAction, trigLit: trigLit};
 }
 
-// core.js \u2014 MIDI side of the Octatrack Bridge (Max "js", ES5). build_device.py prepends model.js -> otcore.js.
+// connection.js \u2014 is the Octatrack there? Pure rules (ES5, no Max or Live calls); build_bridge.py joins it into
+// otcore.js and node tests require it directly.
+// The OCTABAM1 USB module gives the unit its own CoreMIDI port, "Elektron Octatrack DPS-1" (listed 2026-11-02), which
+// exists only while the unit is powered and plugged in. A unit on DIN through another interface ("USB MIDI Device")
+// has no port of its own, so a CC or Program Change heard from it in the last RX_ALIVE_MS also counts. The port lists
+// come from Max's [midiinfo] and, should Max list nothing inside Live, from the track's Live routing choices.
+
+var UNIT_PORT = /octatrack/i;
+var RX_ALIVE_MS = 4000;
+
+/** @param name  a MIDI port's name. @return true when it is the Octatrack's own USB port. */
+function isUnitPort(name) {
+    return UNIT_PORT.test(String(name));
+}
+
+/**
+ * The display names in a Live API routing-types property (Track.available_input_routing_types and _output_).
+ * @param raw  what LiveAPI.get returns: a JSON string, or an array holding one (Max's js wraps it)
+ * @return the names, or [] when raw is missing or unreadable
+ */
+function routingNames(raw) {
+    var textValue = raw instanceof Array ? raw.join(" ") : String(raw === undefined || raw === null ? "" : raw);
+    var names = [];
+    var re = /"display_name"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+    var m;
+    while ((m = re.exec(textValue)) !== null) names.push(m[1]);
+    return names;
+}
+
+/**
+ * Max's own port list (midiinfo) is the authority whenever it lists anything; Live's routing lists are the fallback
+ * for a Max that sees no MIDI system inside Live (Live may also keep naming a port it lost).
+ * @param maxPorts   port names from [midiinfo], inputs and outputs
+ * @param livePorts  port names from this track's Live routing lists
+ * @param rxAgeMs    milliseconds since the unit last sent a CC / Program Change
+ * @return 1 when the Octatrack is connected, else 0
+ */
+function unitConnected(maxPorts, livePorts, rxAgeMs) {
+    if (rxAgeMs < RX_ALIVE_MS) return 1;
+    var ports = maxPorts.length ? maxPorts : livePorts;
+    for (var i = 0; i < ports.length; i++) if (isUnitPort(ports[i])) return 1;
+    return 0;
+}
+
+if (typeof module !== "undefined") {
+    module.exports = {UNIT_PORT: UNIT_PORT, RX_ALIVE_MS: RX_ALIVE_MS, isUnitPort: isUnitPort,
+        routingNames: routingNames, unitConnected: unitConnected};
+}
+
+// core.js \u2014 MIDI side of the Octatrack Bridge (Max "js", ES5). build_bridge.py prepends model.js + connection.js
+// -> otcore.js.
 // Every controllable CC is a Live parameter named p<index> (model.js order), so Live can automate and record it.
 // inlet 0: init | p <i> <v> (a parameter changed) | ui <i> <v> (panel edit) | sel <track> | chmode|first|auto|pcch <v>
 //          | act <name> | send | link <sel> <v> (from the OT Crossfader device) | hello (panel wants every value)
+//          | portscan, port <name\u2026>, portsdone (one [midiinfo] scan, every POLL_MS)
 // inlet 1: MIDI bytes from [midiin]
 // outlet 0: MIDI bytes -> [midiout]   outlet 1: panel   outlet 2: link -> the OT Crossfader device
+// After every scan both the panel and the link get "unit 1|0": is the Octatrack connected (connection.js).
 // Nothing is transmitted until ARM_MS after load, so recalling a set never sends anything.
 inlets = 2; outlets = 3;
 
@@ -210,6 +262,9 @@ var armed = false;
 var fromHw = {};            // parameter index -> value just set from the unit's own CC: not echoed back
 var rx = {status: 0, data: [], msb: 0};
 var device = null;          // this device's patcher, for getnamed("p<i>")
+var scanned = [];           // port names of the scan in progress
+var lastRxAt = -1e9;        // when the unit last sent a CC / Program Change
+var track = null;           // LiveAPI on this device's track: its MIDI routing lists name the ports Live sees
 
 function init() {
     armed = false;
@@ -310,6 +365,7 @@ function midiByte(b) {
 
 /** A CC (cc >= 0) or Program Change (cc = -1) from the unit. */
 function fromUnit(ch, cc, v) {
+    lastRxAt = new Date().getTime();
     outlet(1, "rx");
     if (cc === 0 && ch === chans.pc) { rx.msb = v; return; }
     if (cc < 0) {
@@ -329,6 +385,28 @@ function fromUnitParam(i, v) {
     setParam(i, v);
 }
 
+// ------------------------------------------------------------------ is the unit connected
+
+function portscan() { scanned = []; }
+
+/** One port name from [midiinfo] (a name with spaces may arrive as several atoms). */
+function port() { scanned.push(arrayfromargs(arguments).join(" ")); }
+
+/** The scan is complete: tell the panel and the OT Crossfader whether the unit is there. */
+function portsdone() {
+    var connected = unitConnected(scanned, scanned.length ? [] : livePorts(), new Date().getTime() - lastRxAt);
+    outlet(1, "unit", connected);
+    outlet(2, "unit", connected);
+}
+
+/** The MIDI ports Live offers this track (only those with Track or Remote on in Live's settings). */
+function livePorts() {
+    if (!track && typeof LiveAPI === "function") track = new LiveAPI("this_device canonical_parent");
+    if (!track || track.type !== "Track") return [];     // a rack chain has no routing lists
+    return routingNames(track.get("available_input_routing_types"))
+        .concat(routingNames(track.get("available_output_routing_types")));
+}
+
 function bytes(list) {
     for (var k = 0; k < list.length; k++) outlet(0, list[k]);
     outlet(1, "tx");
@@ -337,5 +415,6 @@ function bytes(list) {
 if (typeof module !== "undefined") {
     module.exports = {init: init, hello: hello, p: p, ui: ui, sel: sel, chmode: chmode, first: first, auto: auto,
         pcch: pcch, send: send, act: act, link: link, midiByte: midiByte, values: values, chans: chans,
+        portscan: portscan, port: port, portsdone: portsdone,
         arm: function () { armed = true; }};
 }

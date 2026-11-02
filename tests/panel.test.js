@@ -132,3 +132,28 @@ test('OT Crossfader: fader, A/B snap, scene keys; shows what the Bridge sends ba
     assert.equal(d.ctx.state.sceneB, 4);
     assert.ok(d.paint().out.length > 50);
 });
+
+test('unit 0 greys the Bridge face with NOT CONNECTED; every control still answers; unit 1 clears it', () => {
+    const d = bridge();
+    const hitsBefore = d.ctx.hits.length;
+    assert.ok(!d.paint().texts.includes('NOT CONNECTED'), 'connected until told otherwise');
+    d.msg('unit', 0);
+    assert.ok(d.paint().texts.includes('NOT CONNECTED'));
+    assert.equal(d.ctx.hits.length, hitsBefore, 'the veil adds no hit areas');
+    click(d, 'trk', 5);
+    assert.deepEqual(sent(d).pop(), ['track', 5]);
+    d.msg('unit', 1);
+    assert.ok(!d.paint().texts.includes('NOT CONNECTED'));
+});
+
+test('OT Crossfader greys only while the Bridge reports the unit missing', () => {
+    const d = load(XF_PANEL, {width: 540, height: 169});
+    assert.ok(!d.paint().texts.includes('NOT CONNECTED'), 'no Bridge: nothing to say about the unit');
+    d.msg('unit', 0);
+    assert.ok(d.paint().texts.includes('NOT CONNECTED'));
+    assert.ok(d.g.texts.includes('LINKED TO OCTATRACK BRIDGE'), 'the report is also a heartbeat from the Bridge');
+    click(d, 'pickB', 3);
+    assert.deepEqual(sent(d).pop(), ['sceneB', 3]);
+    d.msg('unit', 1);
+    assert.ok(!d.paint().texts.includes('NOT CONNECTED'));
+});

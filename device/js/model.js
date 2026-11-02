@@ -1,5 +1,5 @@
 // model.js — the Octatrack MKII's MIDI surface as pure rules (ES5, no Max or Live calls), shared by the panel (jsui)
-// and the core (js); build_device.py prepends it to both and node tests require it directly.
+// and the core (js); the builders prepend it to both and node tests require it directly.
 // Facts: UM Appendix C.7 + ~/Documents/Research/reports/octatrack_midi_map.csv (OS 1.40C / OCTABAM1).
 
 var TRACKS = 8;

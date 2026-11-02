@@ -22,6 +22,15 @@ Two MIDI effects, installed together in `User Library/Presets/MIDI Effects/Max M
 | **● ▶ ■** | Live's arrangement record, play, stop. **●** is how knob moves get recorded as automation. |
 | **CHANNELS** | `T1-8 = CH` sends each track's CCs on its own channel (FIRST…FIRST+7); `AUTO ONLY` sends everything on the AUTO channel, which reaches only the unit's active track. Crossfader and scenes always use AUTO. |
 
+## Connection status
+
+Every 2 s the Bridge lists the MIDI ports (Max `[midiinfo]`, inputs and outputs) and looks for the Octatrack's own
+USB port (`Elektron Octatrack DPS-1`, matched on "octatrack", any case). If it is missing, the face greys out with a
+**NOT CONNECTED** pill. The controls still work, and the face clears on reconnect. A CC or Program Change heard
+from the unit in the last 4 s also counts as connected (DIN through another interface). If Max lists no ports at all
+inside Live, the track's Live MIDI routing choices are used instead. The OT Crossfader gets the same report over
+`otb.link.out` and greys with it (`device/js/connection.js`, `offline.js`).
+
 ## Automation (317 parameters)
 
 Per track (×8): SRC/AMP/LFO/FX1/FX2 A–F, LEVEL, CUE LVL, MUTE, SOLO, CUE, PU AB, PU CD. Global: XFADE, SCENE A,
@@ -60,6 +69,7 @@ node scripts/render_preview.js     # build/preview-*.png, the faces without Max
 |---|---|
 | `device/js/model.js` | the MIDI surface as pure rules: parameter layout, names, channels, Program Change, trig modes |
 | `device/js/core.js` | parameters ↔ MIDI (built into `otcore.js`) |
+| `device/js/connection.js`, `offline.js` | is the unit connected (pure rules) / the grey NOT CONNECTED veil both faces draw |
 | `device/js/panel.js`, `xfpanel.js` | the two faces (built into `otpanel.js`, `otxfpanel.js`) |
 | `device/otsync.js` | SYNC: tempo, Start/Stop, RESYNC |
 | `device/build_bridge.py`, `build_crossfader.py`, `maxpat.py` | generate the `.maxpat` / `.amxd` files; edit these, never the generated files |

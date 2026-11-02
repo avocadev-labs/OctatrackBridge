@@ -1,7 +1,9 @@
-// xfpanel.js — the OT Crossfader device's face (jsui, mgraphics, ES5). build_device.py prepends model.js.
+// xfpanel.js — the OT Crossfader device's face (jsui, mgraphics, ES5). build_crossfader.py joins model.js +
+// xfpanel.js + offline.js -> otxfpanel.js.
 // One big crossfader between the SCENE A and SCENE B keys, and 16 scene keys per side. It drives the Octatrack
 // Bridge on any track through [send otb.link.in]; the Bridge sends the CC and mirrors back through otb.link.out.
 // in:  val <i> <v> (one of IDX_XFADE / IDX_SCENE_A / IDX_SCENE_B) | link (the Bridge answered)
+//      | unit <1|0> (the Bridge's port scan, every 2 s: a heartbeat too; 0 greys the face while the link is live)
 // out: xf <v> | sceneA <v> | sceneB <v>   (to this device's own parameters, so Live can automate them here too)
 mgraphics.init();
 mgraphics.relative_coords = 0;
@@ -13,10 +15,11 @@ var VW = 540;
 var VH = 169;
 var FONT_BUMP = 2;
 var PRESS_MS = 140;
-var LINK_MS = 2500;         // the LINK lamp stays lit this long after the Bridge last answered
+var LINK_MS = 5000;         // the LINK lamp stays lit this long after the Bridge last answered (it scans every 2 s)
 var KEY = {w: 64, h: 70, y: 16};
 var FADER = {x: 96, w: 348, y: 51};
 var MINI = {w: 28, h: 15, pitch: 31, y: 116};
+var OFFLINE_AT = {x: 250, y: 1};     // the NOT CONNECTED pill, top row beside the link lamp
 
 var C = {
     shell: [0.06, 0.06, 0.065, 1], key: [0.16, 0.16, 0.17, 1], keyTop: [0.22, 0.22, 0.23, 1],
@@ -25,7 +28,7 @@ var C = {
     green: [0.36, 0.86, 0.42, 1]
 };
 
-var state = {xf: 0, sceneA: 0, sceneB: 0, linkAt: -1e9, pressAt: {}};
+var state = {xf: 0, sceneA: 0, sceneB: 0, linkAt: -1e9, unit: 1, pressAt: {}};
 var hits = [];
 var drag = null;
 var geom = {scale: 1, ox: 0, oy: 0};
@@ -41,6 +44,12 @@ function val(i, v) {
 }
 
 function link() { state.linkAt = now(); mgraphics.redraw(); }
+
+/** The Bridge's verdict on the Octatrack; arriving at all proves the Bridge is there. */
+function unit(v) {
+    state.unit = v;
+    link();
+}
 
 function setc(c) { mgraphics.set_source_rgba(c[0], c[1], c[2], c[3] === undefined ? 1 : c[3]); }
 function roundRect(x, y, w, h, r) { mgraphics.rectangle_rounded(x, y, w, h, r * 2, r * 2); }
@@ -93,6 +102,7 @@ function paint() {
     g.fill();
     text(linked ? "LINKED TO OCTATRACK BRIDGE" : "NEEDS AN OCTATRACK BRIDGE IN THE SET", FADER.x + 10, 12, 4.6,
         linked ? C.legend : C.dim, "left");
+    if (linked && !state.unit) drawOffline(VW, VH, OFFLINE_AT.x, OFFLINE_AT.y);
     g.restore();
 }
 

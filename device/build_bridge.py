@@ -1,12 +1,15 @@
 """build_bridge.py — generates the Octatrack Bridge device (Max MIDI Effect).
 
-  panel   one jsui (otpanel.js = model.js + panel.js) drawn after the Octatrack MKII's face
-  core    js otcore.js (model.js + core.js): Live parameters -> CC / Program Change, the unit's CCs -> parameters
+  panel   one jsui (otpanel.js = model.js + panel.js + offline.js) drawn after the Octatrack MKII's face
+  core    js otcore.js (model.js + connection.js + core.js): Live parameters -> CC / Program Change, the unit's CCs ->
+          parameters, and whether the unit is connected
   params  317 hidden live.numbox parameters p0..p316, one per controllable CC (model.js order): Live automates and
           records them; core.js reaches each by its scripting name
   sync    js otsync.js: Live's tempo both ways, Start/Stop to the unit, RESYNC on the next bar
   link    [send otb.link.out] / [receive otb.link.in]: the OT Crossfader device on any track
   midi    midiin -> core (and straight through to midiout, so clips on the track still play the unit)
+  ports   qmetro -> [midiinfo] every POLL_MS: the port names go to the core, which greys the panel (and the OT
+          Crossfader) while the Octatrack's own USB port is missing
 """
 import json
 import os
@@ -18,6 +21,7 @@ NAME = "Octatrack Bridge"
 W, H = 1500, 169
 PANEL_JS, CORE_JS = "otpanel.js", "otcore.js"
 LINK_OUT, LINK_IN = "otb.link.out", "otb.link.in"
+POLL_MS = 2000
 
 
 def model():
@@ -46,6 +50,30 @@ def stored(p, short, long, lo, hi, initial, x, y):
                  saved_attribute_attributes=param(short, long, 1, initial=initial, lo=lo, hi=hi, invisible=1))
 
 
+def port_scan(p, start, core):
+    """Every POLL_MS from load: portscan, each MIDI input and output name as 'port <name>', then portsdone.
+    qmetro, not metro: midiinfo and the core run at low priority anyway, and the scan must never cost audio time."""
+    on = p.message("1", 140, 260)
+    p.line(start, on, 1)
+    poll = p.obj(f"qmetro {POLL_MS}", 140, 290, 2, 1, ["bang"])
+    p.line(on, poll)
+    steps = p.obj("t b b b b", 140, 320, 1, 4, ["bang"] * 4)
+    p.line(poll, steps)
+    begin, inputs, done = p.message("portscan", 140, 350), p.message("-1", 220, 350), p.message("portsdone", 260, 350)
+    info = p.obj("midiinfo", 220, 380, 2, 1)
+    p.line(steps, begin, 3)
+    p.line(steps, inputs, 2)
+    p.line(inputs, info, 0, 1)          # right inlet, -1: the input devices, no umenu 'set'
+    p.line(steps, info, 1)              # left inlet, bang: the output devices
+    p.line(steps, done, 0)
+    names = p.obj("route append", 220, 410, 1, 2)
+    p.line(info, names)
+    to_core = p.obj("prepend port", 220, 440, 1, 1)
+    p.line(names, to_core)
+    for msg in (begin, to_core, done):
+        p.line(msg, core)
+
+
 def build():
     p = Patch(W, H)
     panel = p.box("jsui", 20, 700, W, H, pres=[0, 0, W, H], filename=PANEL_JS, parameter_enable=0, border=0,
@@ -72,6 +100,7 @@ def build():
     p.line(init, core)
     p.line(init, sync)
     p.line(hello, core)
+    port_scan(p, start, core)
 
     # link to the OT Crossfader device
     link_out = p.obj(f"send {LINK_OUT}", 200, 470, 1, 0, [])
@@ -131,14 +160,14 @@ def build():
             p.line(ui, fwd)
             p.line(fwd, target[0])
 
-    join_scripts(os.path.join(HERE, PANEL_JS), "model.js", "panel.js")
-    join_scripts(os.path.join(HERE, CORE_JS), "model.js", "core.js")
+    join_scripts(os.path.join(HERE, PANEL_JS), "model.js", "panel.js", "offline.js")
+    join_scripts(os.path.join(HERE, CORE_JS), "model.js", "connection.js", "core.js")
     desc = ("Octatrack Bridge — the Octatrack MKII's face in Live: T1-T8, the LCD, SRC/AMP/LFO/FX1/FX2 pages, LEVEL "
             "and knobs A-F, the crossfader with scenes A/B, 16 trig keys (mute/cue, scene, pattern, bank pick), "
             "transport and SYNC. Every controllable CC is an automatable Live parameter: 30 page knobs, level, cue "
             "level, mute, solo, cue and pickup levels per track, crossfader, scene slots, MIDI-track mute/solo, "
             "bank and pattern. The unit's own knob moves update the parameters (record them with REC). Nothing is "
-            "sent on load.")
+            "sent on load. The face greys out while the Octatrack's USB MIDI port is missing.")
     return p.save(HERE, NAME, desc)
 
 

@@ -73,12 +73,21 @@ check(panel_out <= set(route["text"].split()[1:]), f"every panel message is rout
 check(by_text(boxes, "send otb.link.out") and by_text(boxes, "receive otb.link.in"), "link: sends out, receives in")
 check(any(boxes[s[0]].get("text") == "midiin" and boxes[d[0]].get("text") == "midiout" for s, d in lines),
       "clips on the track still reach the unit (midiin -> midiout)")
+edges = {(s[0], d[0]) for s, d in lines}
+info, names, to_core = by_text(boxes, "midiinfo")[0], by_text(boxes, "route append")[0], by_text(boxes, "prepend port")[0]
+check({(info, names), (names, to_core), (to_core, core)} <= edges, "midiinfo names reach the core as 'port <name>'")
+scan_msgs = [i for i, b in boxes.items() if b["maxclass"] == "message" and b.get("text") in ("portscan", "portsdone")]
+check(len(scan_msgs) == 2 and all((i, core) in edges for i in scan_msgs), "each scan is framed by portscan / portsdone")
+check(by_text(boxes, "qmetro"), "the port scan repeats on a low-priority qmetro")
 
 # ------------------------------------------------------------------ OT Crossfader
 boxes, lines = load("OT Crossfader")
 check(by_text(boxes, "send otb.link.in") and by_text(boxes, "receive otb.link.out"), "crossfader link: the mirror image")
 check(by_text(boxes, "route " + " ".join(map(str, xf_index))), f"crossfader uses model indices {xf_index}")
 check(not by_text(boxes, "midiout"), "the crossfader device sends no MIDI itself")
+unit_in = by_text(boxes, "prepend unit")
+check(by_text(boxes, "route link unit") and unit_in and any(s[0] == unit_in[0] and boxes[d[0]]["maxclass"] == "jsui"
+      for s, d in lines), "the Bridge's 'unit' report reaches the crossfader panel")
 
 print(f"\npatcher checks: {'all passed' if not failures else str(len(failures)) + ' FAILED'}")
 sys.exit(1 if failures else 0)

@@ -84,3 +84,36 @@ test('link from the OT Crossfader sets the parameter; RESYNC resends scenes + cr
     d.ctx.act('dump');
     assert.deepEqual(midi(d), [0xB3, 52, 127, 0xB3, 54, 0, 0xB3, 61, 0]);
 });
+
+test('port scan: the panel and the link hear "unit 1" while the Octatrack port is listed, "unit 0" when gone', () => {
+    const d = core();
+    const scan = (names) => {
+        d.out.length = 0;
+        d.ctx.portscan();
+        names.forEach((n) => d.ctx.port(...n.split(' ')));
+        d.ctx.portsdone();
+    };
+    scan(['USB MIDI Device', 'Elektron Octatrack DPS-1']);
+    assert.deepEqual(toPanel(d), [['unit', 1]]);
+    assert.deepEqual(toLink(d), [['unit', 1]]);
+    scan(['USB MIDI Device', 'DOREMiDi']);
+    assert.deepEqual([toPanel(d), toLink(d)], [[['unit', 0]], [['unit', 0]]]);
+    feed(d, [0xB0, 46, 90]);                            // the unit turned a knob (DIN path)
+    scan(['USB MIDI Device']);
+    assert.deepEqual(toPanel(d).pop(), ['unit', 1], 'heard from the unit just now');
+});
+
+test("port scan: an empty Max list falls back to the track's Live routing names", () => {
+    const d = core();
+    d.ctx.LiveAPI.prototype.type = 'Track';
+    d.live.available_input_routing_types = JSON.stringify({available_input_routing_types: [
+        {display_name: 'All Ins'}, {display_name: 'Elektron Octatrack DPS-1'}]});
+    d.ctx.portscan();
+    d.ctx.portsdone();
+    assert.deepEqual(toPanel(d), [['unit', 1]]);
+    d.out.length = 0;
+    d.live.available_input_routing_types = JSON.stringify({available_input_routing_types: [{display_name: 'All Ins'}]});
+    d.ctx.portscan();
+    d.ctx.portsdone();
+    assert.deepEqual(toPanel(d), [['unit', 0]]);
+});

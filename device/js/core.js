@@ -1,9 +1,12 @@
-// core.js — MIDI side of the Octatrack Bridge (Max "js", ES5). build_device.py prepends model.js -> otcore.js.
+// core.js — MIDI side of the Octatrack Bridge (Max "js", ES5). build_bridge.py prepends model.js + connection.js
+// -> otcore.js.
 // Every controllable CC is a Live parameter named p<index> (model.js order), so Live can automate and record it.
 // inlet 0: init | p <i> <v> (a parameter changed) | ui <i> <v> (panel edit) | sel <track> | chmode|first|auto|pcch <v>
 //          | act <name> | send | link <sel> <v> (from the OT Crossfader device) | hello (panel wants every value)
+//          | portscan, port <name…>, portsdone (one [midiinfo] scan, every POLL_MS)
 // inlet 1: MIDI bytes from [midiin]
 // outlet 0: MIDI bytes -> [midiout]   outlet 1: panel   outlet 2: link -> the OT Crossfader device
+// After every scan both the panel and the link get "unit 1|0": is the Octatrack connected (connection.js).
 // Nothing is transmitted until ARM_MS after load, so recalling a set never sends anything.
 inlets = 2; outlets = 3;
 
@@ -16,6 +19,9 @@ var armed = false;
 var fromHw = {};            // parameter index -> value just set from the unit's own CC: not echoed back
 var rx = {status: 0, data: [], msb: 0};
 var device = null;          // this device's patcher, for getnamed("p<i>")
+var scanned = [];           // port names of the scan in progress
+var lastRxAt = -1e9;        // when the unit last sent a CC / Program Change
+var track = null;           // LiveAPI on this device's track: its MIDI routing lists name the ports Live sees
 
 function init() {
     armed = false;
@@ -116,6 +122,7 @@ function midiByte(b) {
 
 /** A CC (cc >= 0) or Program Change (cc = -1) from the unit. */
 function fromUnit(ch, cc, v) {
+    lastRxAt = new Date().getTime();
     outlet(1, "rx");
     if (cc === 0 && ch === chans.pc) { rx.msb = v; return; }
     if (cc < 0) {
@@ -135,6 +142,28 @@ function fromUnitParam(i, v) {
     setParam(i, v);
 }
 
+// ------------------------------------------------------------------ is the unit connected
+
+function portscan() { scanned = []; }
+
+/** One port name from [midiinfo] (a name with spaces may arrive as several atoms). */
+function port() { scanned.push(arrayfromargs(arguments).join(" ")); }
+
+/** The scan is complete: tell the panel and the OT Crossfader whether the unit is there. */
+function portsdone() {
+    var connected = unitConnected(scanned, scanned.length ? [] : livePorts(), new Date().getTime() - lastRxAt);
+    outlet(1, "unit", connected);
+    outlet(2, "unit", connected);
+}
+
+/** The MIDI ports Live offers this track (only those with Track or Remote on in Live's settings). */
+function livePorts() {
+    if (!track && typeof LiveAPI === "function") track = new LiveAPI("this_device canonical_parent");
+    if (!track || track.type !== "Track") return [];     // a rack chain has no routing lists
+    return routingNames(track.get("available_input_routing_types"))
+        .concat(routingNames(track.get("available_output_routing_types")));
+}
+
 function bytes(list) {
     for (var k = 0; k < list.length; k++) outlet(0, list[k]);
     outlet(1, "tx");
@@ -143,5 +172,6 @@ function bytes(list) {
 if (typeof module !== "undefined") {
     module.exports = {init: init, hello: hello, p: p, ui: ui, sel: sel, chmode: chmode, first: first, auto: auto,
         pcch: pcch, send: send, act: act, link: link, midiByte: midiByte, values: values, chans: chans,
+        portscan: portscan, port: port, portsdone: portsdone,
         arm: function () { armed = true; }};
 }
