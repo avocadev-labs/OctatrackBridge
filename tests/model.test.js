@@ -31,6 +31,21 @@ test('every CC parameter survives out and back in, per-track channels and auto c
     assert.equal(m.paramForCC(12, 46, track, 0), -1, 'a channel outside T1-T8 and not AUTO is ignored');
 });
 
+test("the unit's crossfader / scene CCs are heard on any channel (it sends them on its lowest track channel)", () => {
+    const track = {mode: 'track', first: 1, auto: 10, pc: 9};
+    const auto = {mode: 'auto', first: 1, auto: 10, pc: 9};
+    for (const chans of [track, auto]) {
+        for (const ch of [1, 3, 10, 16]) {
+            assert.equal(m.paramForCC(ch, 48, chans, 0), m.IDX_XFADE, `CC 48 on ch ${ch} (${chans.mode})`);
+            assert.equal(m.paramForCC(ch, 55, chans, 0), m.IDX_SCENE_A);
+            assert.equal(m.paramForCC(ch, 56, chans, 0), m.IDX_SCENE_B);
+        }
+    }
+    assert.equal(m.paramForCC(1, 112, track, 0), -1, 'MIDI-track mute stays on AUTO only');
+    assert.equal(m.paramForCC(10, 112, track, 0), m.GLOBAL_BASE + 3);
+    assert.equal(m.paramChannel(m.IDX_XFADE, track), 10, 'still sent on AUTO');
+});
+
 test('values: toggles send 127/0, centred knobs read -64..+63, scenes/banks/patterns stop at 15', () => {
     const mute = m.trackParam(0, 49);
     assert.equal(m.isToggle(mute), true);

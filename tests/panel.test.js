@@ -157,3 +157,16 @@ test('OT Crossfader greys only while the Bridge reports the unit missing', () =>
     d.msg('unit', 1);
     assert.ok(!d.paint().texts.includes('NOT CONNECTED'));
 });
+
+test('OT Crossfader LINK lamp goes dark when the Bridge stops answering (a repaint is scheduled for the timeout)', () => {
+    const d = load(XF_PANEL, {width: 540, height: 169});
+    d.msg('link');
+    assert.ok(d.paint().texts.includes('LINKED TO OCTATRACK BRIDGE'));
+    const expiry = d.tasks.find((t) => t.scheduled);
+    assert.ok(expiry, 'a one-shot repaint is scheduled');
+    d.ctx.state.linkAt -= 60000;                        // time passes with no answer
+    const before = d.g.redraws || 0;
+    expiry.fn.call(expiry.self);
+    assert.equal(d.g.redraws, before + 1);
+    assert.ok(d.paint().texts.includes('NEEDS AN OCTATRACK BRIDGE IN THE SET'));
+});

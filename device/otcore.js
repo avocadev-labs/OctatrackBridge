@@ -37,6 +37,11 @@ var PER_TRACK = TRACK_CCS.length;   // 37
 var CC_XFADE = 48, CC_SCENE_A = 55, CC_SCENE_B = 56;
 var GLOBAL_CCS = [CC_XFADE, CC_SCENE_A, CC_SCENE_B];
 (function () { for (var m = 112; m <= 127; m++) GLOBAL_CCS.push(m); })();
+// The unit SENDS the crossfader and scene slots on its lowest audio-track channel not shared with a MIDI track
+// (octatrack_midi_map.csv CC 48/55/56; Octabam report), which this device cannot know (TRIG CHs may differ from
+// FIRST, and auto mode has none), so they are heard on every channel. They are global and no track CC, so nothing
+// else is mistaken for them. It still SENDS them on AUTO only, where the unit receives them.
+var ANY_CHANNEL_CCS = [CC_XFADE, CC_SCENE_A, CC_SCENE_B];
 var GLOBAL_BASE = TRACKS * PER_TRACK;                   // 296
 var IDX_XFADE = GLOBAL_BASE, IDX_SCENE_A = GLOBAL_BASE + 1, IDX_SCENE_B = GLOBAL_BASE + 2;
 var IDX_BANK = GLOBAL_BASE + GLOBAL_CCS.length;         // Program Change, not CC
@@ -123,8 +128,10 @@ function paramChannel(i, chans) {
  * @param cc       0..127
  * @param chans    as for paramChannel
  * @param selected the track shown on the panel: in auto mode the unit's active track is assumed to be it
+ * @return the parameter index; crossfader and scene slots on any channel, MIDI mute/solo on AUTO
  */
 function paramForCC(ch, cc, chans, selected) {
+    if (ANY_CHANNEL_CCS.indexOf(cc) >= 0) return GLOBAL_BASE + GLOBAL_CCS.indexOf(cc);
     if (ch === chans.auto) {
         var g = GLOBAL_CCS.indexOf(cc);
         if (g >= 0) return GLOBAL_BASE + g;

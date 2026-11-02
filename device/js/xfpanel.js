@@ -43,7 +43,15 @@ function val(i, v) {
     mgraphics.redraw();
 }
 
-function link() { state.linkAt = now(); mgraphics.redraw(); }
+var linkExpiry = null;       // one-shot repaint when the link times out: nothing else would redraw the lamp off
+
+function link() {
+    state.linkAt = now();
+    if (!linkExpiry) linkExpiry = new Task(function () { mgraphics.redraw(); }, this);
+    linkExpiry.cancel();
+    linkExpiry.schedule(LINK_MS + 1);
+    mgraphics.redraw();
+}
 
 /** The Bridge's verdict on the Octatrack; arriving at all proves the Bridge is there. */
 function unit(v) {
