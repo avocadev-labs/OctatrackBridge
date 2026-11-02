@@ -91,6 +91,15 @@ check(long_names <= {b["saved_attribute_attributes"]["valueof"]["parameter_longn
                      for b in boxes.values() if "saved_attribute_attributes" in b},
       "every parameter's Live name is the one live.banks is given (model.paramLongName)")
 
+device = by_text(boxes, "live.thisdevice")[0]
+widths = [i for i, b in boxes.items() if b.get("text", "").startswith("setwidth ")]
+check(sorted(boxes[i]["text"] for i in widths) == ["setwidth 1500", "setwidth 900"]
+      and all((i, device) in edges for i in widths), "COMPACT / WIDE: setwidth 900 / 1500 into live.thisdevice")
+compact = next(i for i, b in boxes.items() if b.get("varname") == "Compact")
+check(any(s[0] == compact and boxes[d[0]].get("text") == "i" for s, d in lines),
+      "the stored Compact value drives the width (re-sent whenever Live recalls it)")
+check(by_text(boxes, "prepend resync"), "otsync's RESYNC pending reaches the panel")
+
 # ------------------------------------------------------------------ OT Crossfader
 boxes, lines = load("OT Crossfader")
 check(by_text(boxes, "send otb.link.in") and by_text(boxes, "receive otb.link.out"), "crossfader link: the mirror image")

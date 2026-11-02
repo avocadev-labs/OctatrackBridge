@@ -75,3 +75,19 @@ shot("crossfader-offline", "otxfpanel.js", 540, 169, (d) => {
     d.msg("val", m.IDX_SCENE_B, 9);
     d.msg("unit", 0);
 });
+shot("bridge-compact", "otpanel.js", 1500, 169, (d) => {
+    d.msg("vals", ...demoValues());
+    d.msg("param", "compact", 1);
+    d.msg("param", "page", 5);
+    d.msg("param", "layer", 4);
+    d.msg("param", "syncrun", 1);
+    d.live.notify("is_playing", 1);
+});
+shot("bridge-midi-layer", "otpanel.js", 1500, 169, (d) => {
+    const v = demoValues();
+    v[m.midiTrackParam(1, false)] = 1;
+    v[m.midiTrackParam(4, true)] = 1;
+    d.msg("vals", ...v);
+    d.msg("param", "layer", 2);
+    d.msg("resync", 1);
+});

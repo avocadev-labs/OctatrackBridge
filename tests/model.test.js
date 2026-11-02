@@ -105,3 +105,27 @@ test('live.banks messages use the Live parameter names; edit names every slot; e
     assert.deepEqual(edit.slice(0, 7), ['edit', 0, 'T1 PU', 0, 'OT T1 LEVEL', 1, 'OT T1 PU AB']);
     assert.equal(edit.length, 3 + 16);
 });
+
+test('trig layers: SOLO, MIDI mute/solo toggles; PLAY and REC send STANDARD-map notes', () => {
+    assert.deepEqual(m.trigAction('', 3, 'solo'), {toggle: m.trackParam(3, 50)});
+    assert.equal(m.trigAction('', 12, 'solo'), null);
+    assert.equal(m.paramName(m.trigAction('', 1, 'midi').toggle), 'MIDI 2 MUTE');
+    assert.equal(m.paramName(m.trigAction('', 9, 'midi').toggle), 'MIDI 2 SOLO');
+    assert.deepEqual([m.trigAction('', 0, 'play'), m.trigAction('', 15, 'play')], [{note: 24}, {note: 43}]);
+    assert.deepEqual([0, 11, 12, 13, 14].map((k) => m.trigAction('', k, 'rec').note), [60, 71, 33, 34, 35]);
+    assert.equal(m.trigAction('', 15, 'rec'), null);
+    assert.deepEqual(m.trigAction('sceneA', 5, 'rec'), {param: m.IDX_SCENE_A, value: 5}, 'a pick mode wins');
+    const values = new Array(m.PARAM_COUNT).fill(0);
+    values[m.trackParam(3, 50)] = 1;
+    assert.ok(m.trigLit('', 3, values, 'solo'));
+    assert.ok(!m.trigLit('', 0, values, 'play'));
+    assert.deepEqual(m.trigLabel('', 9, 'midi'), {main: 'M2', sub: 'SOLO', colour: 'blue'});
+    assert.equal(m.trigLabel('', 12, 'rec').sub, 'N33');
+});
+
+test('note channels: the selected track TRIG CH (or AUTO in auto mode); track up/down always on AUTO', () => {
+    const track = {mode: 'track', first: 3, auto: 10, pc: 9};
+    assert.equal(m.noteChannel(24, track, 2), 5);
+    assert.equal(m.noteChannel(68, track, 2), 10);
+    assert.equal(m.noteChannel(60, {mode: 'auto', first: 1, auto: 12, pc: 9}, 5), 12);
+});

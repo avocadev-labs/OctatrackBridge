@@ -203,8 +203,8 @@ function fixedBanks() {
     }
     var mute = [], solo = [];
     for (var m = 0; m < 8; m++) {
-        mute.push(GLOBAL_BASE + GLOBAL_CCS.indexOf(112 + m));
-        solo.push(GLOBAL_BASE + GLOBAL_CCS.indexOf(120 + m));
+        mute.push(midiTrackParam(m, false));
+        solo.push(midiTrackParam(m, true));
     }
     banks.push({name: "MIDI MUTE", params: mute}, {name: "MIDI SOLO", params: solo});
     return banks;
@@ -242,27 +242,86 @@ function bankMessage(verb, index, bank) {
 
 // ------------------------------------------------------------------ trig keys
 
+// What the 16 trig keys do when no pick mode (A, B, PTN, BANK) is active. The unit's own [TRIG] keys mute and cue;
+// SOLO and MIDI reach parameters the unit has no key for; PLAY and REC send the STANDARD note map
+// (octatrack_midi_map.csv), which the unit acts on only with a TRIG CH (or AUTO) set and that track's NOTE MAP on
+// STANDARD.
+var TRIG_LAYERS = ["mute", "solo", "midi", "play", "rec"];
+var TRIG_LAYER_LABELS = ["MUTE", "SOLO", "MIDI", "PLAY", "REC"];
+
+// PLAY: keys 1-8 = audio track play notes 24-31, keys 9-16 = sample trigger notes 36-43.
+var NOTE_TRACK_PLAY = 24, NOTE_SAMPLE_TRIG = 36;
+// REC: the recorder / pickup notes 60-71 (they act on the unit's ACTIVE track), then sequencer stop/start/restart.
+var REC_KEYS = [                            // labels short enough for a 36 px key at the 8.5 px floor
+    {note: 60, label: "COMB"}, {note: 61, label: "IN AB"}, {note: 62, label: "IN CD"}, {note: 63, label: "SRC3"},
+    {note: 64, label: "PU"}, {note: 65, label: "MULT"}, {note: 66, label: "MUTE"}, {note: 67, label: "CUE"},
+    {note: 68, label: "TRK+"}, {note: 69, label: "TRK-"}, {note: 70, label: "SYNC"}, {note: 71, label: "SYN+"},
+    {note: 33, label: "STOP"}, {note: 34, label: "STRT"}, {note: 35, label: "RSTR"}, null
+];
+var NOTE_AUTO_ONLY = {68: 1, 69: 1};        // active track up / down: AUTO channel only (UM p.138)
+
+/** A MIDI-track mute (m 0..7) or solo parameter, CC 112-119 / 120-127. */
+function midiTrackParam(m, solo) {
+    return GLOBAL_BASE + GLOBAL_CCS.indexOf((solo ? 120 : 112) + m);
+}
+
 /**
- * What the 16 trig keys do in a mode, like the unit's [SCENE A]/[SCENE B]/[PTN]/[BANK] + [TRIG].
- * @param mode  "" (keys 1-8 = mute T1-T8, 9-16 = cue T1-T8) | "sceneA" | "sceneB" | "ptn" | "bank"
- * @param key   0..15
- * @return {param, value} or {toggle: param index}
+ * The channel that reaches the selected track: its TRIG CH in per-track mode, else AUTO (the unit's active track).
+ * Used for the one-shot arm CCs and the PLAY/REC notes.
  */
-function trigAction(mode, key) {
+function activeChannel(chans, selected) {
+    return chans.mode === "auto" ? chans.auto : chans.first + selected;
+}
+
+/** The channel a PLAY/REC note goes out on: activeChannel, but track up/down only work on AUTO. */
+function noteChannel(note, chans, selected) {
+    return NOTE_AUTO_ONLY[note] ? chans.auto : activeChannel(chans, selected);
+}
+
+/**
+ * What a trig key does, like the unit's [SCENE A]/[SCENE B]/[PTN]/[BANK] + [TRIG], else per layer.
+ * @param mode   "" | "sceneA" | "sceneB" | "ptn" | "bank" (a pick mode wins over the layer)
+ * @param key    0..15
+ * @param layer  a TRIG_LAYERS id (default "mute": 1-8 mute T1-T8, 9-16 cue T1-T8)
+ * @return {param, value} | {toggle: param index} | {note: 0..127} | null (the key does nothing in this layer)
+ */
+function trigAction(mode, key, layer) {
     if (mode === "sceneA") return {param: IDX_SCENE_A, value: key};
     if (mode === "sceneB") return {param: IDX_SCENE_B, value: key};
     if (mode === "ptn") return {param: IDX_PATTERN, value: key};
     if (mode === "bank") return {param: IDX_BANK, value: key};
-    return {toggle: trackParam(key % TRACKS, key < TRACKS ? 49 : 51)};
+    var t = key % TRACKS, low = key < TRACKS;
+    if (layer === "solo") return low ? {toggle: trackParam(t, 50)} : null;
+    if (layer === "midi") return {toggle: midiTrackParam(t, !low)};
+    if (layer === "play") return {note: (low ? NOTE_TRACK_PLAY : NOTE_SAMPLE_TRIG) + t};
+    if (layer === "rec") return REC_KEYS[key] ? {note: REC_KEYS[key].note} : null;
+    return {toggle: trackParam(t, low ? 49 : 51)};
 }
 
-/** Whether trig key `key` is lit in `mode`, given the parameter values. */
-function trigLit(mode, key, values) {
-    if (mode === "sceneA") return values[IDX_SCENE_A] === key;
-    if (mode === "sceneB") return values[IDX_SCENE_B] === key;
-    if (mode === "ptn") return values[IDX_PATTERN] === key;
-    if (mode === "bank") return values[IDX_BANK] === key;
-    return !!values[trigAction("", key).toggle];
+/** Whether trig key `key` is lit, given the parameter values (note keys are never lit: the unit does not say). */
+function trigLit(mode, key, values, layer) {
+    var a = trigAction(mode, key, layer);
+    if (!a) return false;
+    if (a.param !== undefined) return values[a.param] === a.value;
+    return a.toggle !== undefined && !!values[a.toggle];
+}
+
+/**
+ * A trig key's legend.
+ * @return {main: on the key, sub: under it ("" = none), colour: perfstyle STYLE key when lit / pressed}
+ */
+function trigLabel(mode, key, layer) {
+    var t = key % TRACKS, low = key < TRACKS;
+    if (mode === "bank") return {main: BANK_NAMES.charAt(key), sub: "", colour: "red"};
+    if (mode) return {main: String(key + 1), sub: "", colour: "red"};
+    if (layer === "solo") return low ? {main: "T" + (t + 1), sub: "SOLO", colour: "blue"} : {main: "", sub: "", colour: "grey"};
+    if (layer === "midi") return {main: "M" + (t + 1), sub: low ? "MUTE" : "SOLO", colour: low ? "red" : "blue"};
+    if (layer === "play") return {main: "T" + (t + 1), sub: low ? "PLAY" : "SMPL", colour: "red"};
+    if (layer === "rec") {
+        var r = REC_KEYS[key];
+        return r ? {main: r.label, sub: "N" + r.note, colour: "red"} : {main: "", sub: "", colour: "grey"};
+    }
+    return {main: "T" + (t + 1), sub: low ? "MUTE" : "CUE", colour: low ? "red" : "amber"};
 }
 
 if (typeof module !== "undefined") {
@@ -275,5 +334,7 @@ if (typeof module !== "undefined") {
         paramForCC: paramForCC, programChange: programChange, fromProgramChange: fromProgramChange,
         patternName: patternName, displayValue: displayValue, trigAction: trigAction, trigLit: trigLit,
         paramLongName: paramLongName, PANEL_PAGES: PANEL_PAGES, pageKnobParam: pageKnobParam, fixedBanks: fixedBanks,
-        selectedBank: selectedBank, allBanks: allBanks, bankMessage: bankMessage};
+        selectedBank: selectedBank, allBanks: allBanks, bankMessage: bankMessage, TRIG_LAYERS: TRIG_LAYERS,
+        TRIG_LAYER_LABELS: TRIG_LAYER_LABELS, REC_KEYS: REC_KEYS, midiTrackParam: midiTrackParam,
+        activeChannel: activeChannel, noteChannel: noteChannel, trigLabel: trigLabel};
 }

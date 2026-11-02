@@ -140,3 +140,19 @@ test('Push banks: getcount on init; existing banks edited, missing created, extr
     fresh.ctx.bankcount(0);
     assert.ok(fresh.out.every((o) => o[1] === 'new'), 'a new device creates every bank');
 });
+
+test('PLAY / REC notes: note on + off on the right channel, only once armed; unit values are reported as heard', () => {
+    const d = core();
+    d.ctx.note(36);
+    assert.deepEqual(midi(d), [], 'not armed yet');
+    arm(d);
+    d.ctx.sel(2);
+    d.ctx.note(36);
+    assert.deepEqual(midi(d), [0x92, 36, 127, 0x82, 36, 0], 'T3 channel in per-track mode');
+    d.out.length = 0;
+    d.ctx.note(69);
+    assert.deepEqual(midi(d), [0x99, 69, 127, 0x89, 69, 0], 'track down: AUTO only');
+    d.out.length = 0;
+    feed(d, [0xB0, 48, 90]);
+    assert.deepEqual(toPanel(d).find((x) => x[0] === 'heard'), ['heard', m.IDX_XFADE, 90]);
+});

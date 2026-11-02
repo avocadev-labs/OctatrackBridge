@@ -170,3 +170,85 @@ test('OT Crossfader LINK lamp goes dark when the Bridge stops answering (a repai
     assert.equal(d.g.redraws, before + 1);
     assert.ok(d.paint().texts.includes('NEEDS AN OCTATRACK BRIDGE IN THE SET'));
 });
+
+test('no text under the 8.5 px floor, in WIDE, COMPACT and every trig layer', () => {
+    const d = bridge();
+    for (const compact of [0, 1]) {
+        d.msg('param', 'compact', compact);
+        for (let layer = 0; layer < m.TRIG_LAYERS.length; layer++) {
+            d.msg('param', 'layer', layer);
+            const g = d.paint();
+            assert.ok(Math.min(...g.sizes) >= 8.5, `compact ${compact} layer ${layer}: ${Math.min(...g.sizes)}`);
+        }
+    }
+    d.msg('unit', 0);
+    assert.ok(Math.min(...d.paint().sizes) >= 8.5);
+    const xf = load(XF_PANEL, {width: 540, height: 169});
+    xf.msg('unit', 0);
+    assert.ok(Math.min(...xf.paint().sizes) >= 8.5);
+});
+
+test('repaints on change only: no frame timer, the shell is cached, hit areas kept until the layout changes', () => {
+    const d = bridge();
+    assert.ok(!d.tasks.some((t) => t.repeating), 'no repeating Task');
+    assert.equal(d.offscreen.length, 1, 'shell drawn once offscreen');
+    d.paint();
+    assert.equal(d.offscreen.length, 1, 'and reused');
+    const hits = d.ctx.hits;
+    d.msg('val', m.IDX_XFADE, 99);
+    d.paint();
+    assert.equal(d.ctx.hits, hits, 'a value change keeps the hit areas');
+    const before = d.g.redraws || 0;
+    d.msg('val', m.IDX_XFADE, 99);
+    assert.equal(d.g.redraws || 0, before, 'an unchanged value does not repaint');
+    d.msg('rx');
+    assert.ok(d.tasks.some((t) => t.scheduled), 'a MIDI flash schedules one repaint for when it is over');
+    d.msg('param', 'track', 4);
+    d.paint();
+    assert.notEqual(d.ctx.hits, hits, 'a track change rebuilds them (the knobs now edit T5)');
+});
+
+test('bar.beat repaints only when the beat changes', () => {
+    const d = bridge();
+    const before = d.g.redraws || 0;
+    d.live.notify('current_song_time', 4.1);
+    d.live.notify('current_song_time', 4.2);
+    assert.equal(d.g.redraws, before + 1);
+    assert.ok(d.paint().texts.includes('2.1'));
+});
+
+test('SOLO (Shift-click a track key), trig layers, PLAY/REC notes, COMPACT and PERF settings', () => {
+    const d = bridge();
+    click(d, 'trk', 3, {shift: true});
+    assert.deepEqual(sent(d).pop(), ['ui', m.trackParam(3, 50), 1]);
+    click(d, 'layer', 2);
+    assert.deepEqual(sent(d).pop(), ['layer', 2]);
+    click(d, 'trig', 9);
+    assert.deepEqual(sent(d).pop(), ['ui', m.midiTrackParam(1, true), 1]);
+    click(d, 'layer', 3);
+    click(d, 'trig', 0);
+    assert.deepEqual(sent(d).pop(), ['note', 24]);
+    click(d, 'layer', 4);
+    click(d, 'trig', 13);
+    assert.deepEqual(sent(d).pop(), ['note', 34]);
+    click(d, 'page', 5);
+    d.paint();
+    const knobs = d.ctx.hits.filter((h) => h.id === 'knob').map((h) => h.arg);
+    assert.ok(knobs.includes(m.trackParam(0, 57)) && knobs.includes(m.trackParam(0, 58)), 'PU page: pickup levels');
+    click(d, 'perfwin');
+    assert.deepEqual(sent(d).pop(), ['perfwin', 1]);
+    click(d, 'compact');
+    assert.deepEqual(sent(d).pop(), ['compact', 1]);
+    d.paint();
+    assert.ok(d.ctx.hits.every((h) => h.x + h.w <= 900), 'COMPACT: everything within 900 px');
+    assert.ok(!find(d, 'xfader') && !find(d, 'ptn'), 'no big crossfader or left block');
+});
+
+test('assumed vs confirmed: a mute the unit has not sent back is drawn hollow', () => {
+    const d = bridge();
+    d.msg('val', m.trackParam(0, 49), 1);
+    const hollow = d.paint().out.filter((o) => /stroke="rgba\(255,61,51/.test(o)).length;
+    d.msg('heard', m.trackParam(0, 49), 1);
+    const solid = d.paint().out.filter((o) => /stroke="rgba\(255,61,51/.test(o)).length;
+    assert.ok(hollow > solid, `${hollow} red outlines while assumed, ${solid} once heard`);
+});

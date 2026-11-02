@@ -80,6 +80,7 @@ class SvgGraphics {
         const bold = /Bold/.test(this.font) ? "bold" : "normal";
         const fam = /Menlo/.test(this.font) ? "Menlo, monospace" : "Arial, Helvetica, sans-serif";
         this.texts.push(String(s));
+        this.sizes.push(this.fontSize);
         this.out.push(`<text x="${this.cursor[0]}" y="${this.cursor[1]}" transform="${this.transform}" font-family="${fam}" font-weight="${bold}" font-size="${this.fontSize}" fill="${this.source}">${esc}</text>`);
     }
     num() {
@@ -88,7 +89,16 @@ class SvgGraphics {
     check(c) {
         for (const v of c) if (!Number.isFinite(v)) throw new Error("non-finite colour " + c);
     }
-    begin() { this.out = []; this.defs = []; this.texts = []; this.path = ""; this.transform = ""; }
+    /** An offscreen Image (cachedLayer): drawn here as its recorded shapes, under the current transform. */
+    image_surface_draw(img) {
+        this.calls++;
+        this.defs.push(...img.g.defs);
+        this.out.push(`<g transform="${this.transform}">` + img.g.out.join("\n") + "</g>");
+        this.texts.push(...img.g.texts);
+        this.sizes.push(...img.g.sizes);
+        this.images = (this.images || 0) + 1;
+    }
+    begin() { this.out = []; this.defs = []; this.texts = []; this.sizes = []; this.path = ""; this.transform = ""; }
     svg() {
         const c = this.canvas || this.size;
         return `<svg xmlns="http://www.w3.org/2000/svg" width="${c[0]}" height="${c[1]}"><defs>` +
@@ -123,11 +133,14 @@ function load(file, opts) {
         live.apis.filter(a => a.prop === prop).forEach(a => a.cb([prop, value]));
     };
     function Task(fn, self) { this.fn = fn; this.self = self; tasks.push(this); }
-    Task.prototype.repeat = function () {};
+    Task.prototype.repeat = function () { this.repeating = true; };
     Task.prototype.schedule = function () { this.scheduled = true; };
     Task.prototype.cancel = function () {};
+    const offscreen = [];
+    function MGraphics(w, h) { const o = new SvgGraphics(w, h); o.begin(); offscreen.push(o); return o; }
+    function Image(mg) { this.g = mg; this.size = mg.size; }
     const ctx = {
-        mgraphics: g, Task, LiveAPI, post() {}, notifyclients() { ctx.notified = (ctx.notified || 0) + 1; },
+        mgraphics: g, Task, LiveAPI, MGraphics, Image, post() {}, notifyclients() { ctx.notified = (ctx.notified || 0) + 1; },
         outlet(n) { out.push([n].concat(Array.prototype.slice.call(arguments, 1).reduce((a, x) => a.concat(x), []))); },
         arrayfromargs(args) { return Array.prototype.slice.call(args); },
         Math, Date, Number, String, Array, Object, isFinite, JSON
@@ -135,7 +148,7 @@ function load(file, opts) {
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(file, "utf8"), ctx, {filename: file});
     return {
-        ctx, out, live, g, tasks,
+        ctx, out, live, g, tasks, offscreen,
         frame() { tasks.forEach(t => t.fn.call(t.self)); },
         /** Delivers a Max message: the named function if there is one, else anything() with messagename set. */
         msg(name, ...args) {

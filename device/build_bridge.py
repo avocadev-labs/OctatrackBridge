@@ -1,6 +1,7 @@
 """build_bridge.py — generates the Octatrack Bridge device (Max MIDI Effect).
 
-  panel   one jsui (otpanel.js = model.js + panel.js + offline.js) drawn after the Octatrack MKII's face
+  panel   one jsui (otpanel.js = model.js + perfstyle.js + draw.js + panel.js + offline.js) drawn after the
+          Octatrack MKII's face; COMPACT/WIDE sets the device width (setwidth to live.thisdevice, re-sent on load)
   core    js otcore.js (model.js + connection.js + core.js): Live parameters -> CC / Program Change, the unit's CCs ->
           parameters, and whether the unit is connected
   params  317 hidden live.numbox parameters p0..p316, one per controllable CC (model.js order): Live automates and
@@ -19,18 +20,19 @@ import subprocess
 from maxpat import HERE, Patch, join_scripts, param
 
 NAME = "Octatrack Bridge"
-W, H = 1500, 169
+H = 169
 PANEL_JS, CORE_JS = "otpanel.js", "otcore.js"
 LINK_OUT, LINK_IN = "otb.link.out", "otb.link.in"
 POLL_MS = 2000
 
 
 def model():
-    """Parameters (short name, Live name, max, toggle) and the panel page count straight from model.js, so the
-    patcher can never disagree with it."""
-    code = ("const m=require('./js/model.js');const a=[];for(let i=0;i<m.PARAM_COUNT;i++)"
-            "a.push([m.paramName(i),m.paramLongName(i),m.paramMax(i),m.isToggle(i)]);"
-            "console.log(JSON.stringify({params:a,pages:m.PANEL_PAGES.length}))")
+    """Parameters (short name, Live name, max, toggle), the panel page / trig layer counts and the two widths straight
+    from model.js + perfstyle.js, so the patcher can never disagree with the scripts."""
+    code = ("const m=require('./js/model.js');const s=require('./js/perfstyle.js');const a=[];"
+            "for(let i=0;i<m.PARAM_COUNT;i++)a.push([m.paramName(i),m.paramLongName(i),m.paramMax(i),m.isToggle(i)]);"
+            "console.log(JSON.stringify({params:a,pages:m.PANEL_PAGES.length,layers:m.TRIG_LAYERS.length,"
+            "wide:s.WIDE_W,compact:s.COMPACT_W}))")
     return json.loads(subprocess.check_output(["node", "-e", code], cwd=HERE))
 
 
@@ -88,8 +90,23 @@ def push_banks(p, core):
     p.line(to_core, core)
 
 
+def device_width(p, thisdevice, m):
+    """COMPACT/WIDE: the stored 'compact' value -> setwidth to live.thisdevice. Live does not save a device's width,
+    so the parameter's recall re-sends it on every load. @return the box the stored value goes into."""
+    as_int = p.obj("i", 900, 1000, 2, 1, ["int"])
+    choose = p.obj("sel 1", 900, 1030, 2, 2, ["bang", ""])
+    p.line(as_int, choose)
+    narrow, wide = p.message(f"setwidth {m['compact']}", 900, 1060), p.message(f"setwidth {m['wide']}", 1000, 1060)
+    p.line(choose, narrow, 0)
+    p.line(choose, wide, 1)
+    p.line(narrow, thisdevice)
+    p.line(wide, thisdevice)
+    return as_int
+
+
 def build():
     m = model()
+    W = m["wide"]
     p = Patch(W, H)
     panel = p.box("jsui", 20, 700, W, H, pres=[0, 0, W, H], filename=PANEL_JS, parameter_enable=0, border=0,
                   numinlets=1, numoutlets=1, outlettype=[""], varname="panel")
@@ -131,11 +148,14 @@ def build():
     p.line(sync_route, p_bpm)
     p.line(p_bpm, panel)
     p.line(sync, core, 2)
-    status_route = p.obj("route set", 520, 440, 1, 2)
+    status_route = p.obj("route set resync", 520, 440, 1, 3)
     p.line(sync, status_route, 3)
     p_status = p.obj("prepend syncstatus", 520, 470, 1, 1, w=120)
     p.line(status_route, p_status)
     p.line(p_status, panel)
+    p_resync = p.obj("prepend resync", 660, 470, 1, 1)
+    p.line(status_route, p_resync, 1)
+    p.line(p_resync, panel)
 
     # the 317 controllable CCs
     for i, (name, long, hi, toggle) in enumerate(m["params"]):
@@ -147,36 +167,39 @@ def build():
 
     # panel state (stored, not automated): where it goes besides echoing back into the panel
     settings = [("track", "Track", 0, 7, 0, (core, "sel")), ("page", "Page", 0, m["pages"] - 1, 0, (core, "setpage")),
+                ("layer", "TrigLayer", 0, m["layers"] - 1, 0, None),
+                ("compact", "Compact", 0, 1, 0, (device_width(p, thisdevice, m), None)),
+                ("perfwin", "PerfWindow", 0, 1, 0, None),
                 ("syncbpm", "SyncBPM", 0, 1, 1, (sync, "link")), ("syncrun", "SyncRun", 0, 1, 0, (sync, "run")),
                 ("chmode", "ChMode", 0, 1, 0, (core, "chmode")), ("first", "FirstCh", 1, 9, 1, (core, "first")),
                 ("auto", "AutoCh", 1, 16, 10, (core, "auto")), ("pcch", "PCCh", 1, 16, 9, (core, "pcch"))]
-    route = p.obj("route ui act bpm realign " + " ".join(s[0] for s in settings), 20, 900, 1, len(settings) + 5, w=520)
+    actions = [("ui", core), ("act", core), ("note", core), ("bpm", sync)]
+    fixed = len(actions) + 1                            # + realign
+    route = p.obj("route " + " ".join([a[0] for a in actions] + ["realign"] + [s[0] for s in settings]), 20, 900, 1,
+                  len(settings) + fixed + 1, w=620)
     p.line(panel, route)
-    p_ui = p.obj("prepend ui", 20, 940, 1, 1)
-    p.line(route, p_ui, 0)
-    p.line(p_ui, core)
-    p_act = p.obj("prepend act", 100, 940, 1, 1)
-    p.line(route, p_act, 1)
-    p.line(p_act, core)
-    p_bpm_out = p.obj("prepend bpm", 180, 940, 1, 1)
-    p.line(route, p_bpm_out, 2)
-    p.line(p_bpm_out, sync)
-    realign = p.message("realign", 260, 940)
-    p.line(route, realign, 3)
+    for k, (sel, target) in enumerate(actions):
+        pre = p.obj(f"prepend {sel}", 20 + 80 * k, 940, 1, 1)
+        p.line(route, pre, k)
+        p.line(pre, target)
+    realign = p.message("realign", 20 + 80 * len(actions), 940)
+    p.line(route, realign, len(actions))
     p.line(realign, sync)
     for k, (sel, short, lo, hi, initial, target) in enumerate(settings):
         x = 20 + 130 * k
         ui = stored(p, short, short, lo, hi, initial, x, 1000)
-        p.line(route, ui, 4 + k)
+        p.line(route, ui, fixed + k)
         echo = p.obj(f"prepend param {sel}", x, 1030, 1, 1, w=120)
         p.line(ui, echo)
         p.line(echo, panel)
-        if target:
+        if target and target[1]:
             fwd = p.obj(f"prepend {target[1]}", x, 1060, 1, 1)
             p.line(ui, fwd)
             p.line(fwd, target[0])
+        elif target:
+            p.line(ui, target[0])
 
-    join_scripts(os.path.join(HERE, PANEL_JS), "model.js", "panel.js", "offline.js")
+    join_scripts(os.path.join(HERE, PANEL_JS), "model.js", "perfstyle.js", "draw.js", "panel.js", "offline.js")
     join_scripts(os.path.join(HERE, CORE_JS), "model.js", "connection.js", "core.js")
     desc = ("Octatrack Bridge — the Octatrack MKII's face in Live: T1-T8, the LCD, SRC/AMP/LFO/FX1/FX2 pages, LEVEL "
             "and knobs A-F, the crossfader with scenes A/B, 16 trig keys (mute/cue, scene, pattern, bank pick), "

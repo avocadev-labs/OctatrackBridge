@@ -54,7 +54,7 @@ def build():
         p.line(by_index, shown, k)
         p.line(shown, panel)
 
-    join_scripts(os.path.join(HERE, PANEL_JS), "model.js", "xfpanel.js", "offline.js")
+    join_scripts(os.path.join(HERE, PANEL_JS), "model.js", "perfstyle.js", "draw.js", "xfpanel.js", "offline.js")
     desc = ("OT Crossfader — the Octatrack's crossfader and scene A/B, big, as their own automatable parameters. "
             "Needs an Octatrack Bridge in the set: it moves the Bridge's crossfader, which sends CC 48/55/56. Greys out "
             "with the Bridge while the Octatrack is not connected.")

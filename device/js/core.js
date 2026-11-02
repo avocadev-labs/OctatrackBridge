@@ -2,7 +2,7 @@
 // -> otcore.js.
 // Every controllable CC is a Live parameter named p<index> (model.js order), so Live can automate and record it.
 // inlet 0: init | p <i> <v> (a parameter changed) | ui <i> <v> (panel edit) | sel <track> | chmode|first|auto|pcch <v>
-//          | act <name> | send | link <sel> <v> (from the OT Crossfader device) | hello (panel wants every value)
+//          | act <name> | note <n> | send | link <sel> <v> (from the OT Crossfader device) | hello (panel wants every value)
 //          | portscan, port <name…>, portsdone (one [midiinfo] scan, every POLL_MS) | page <p> (panel page)
 //          | bankcount <n> (live.banks' answer to getcount)
 // inlet 1: MIDI bytes from [midiin]
@@ -111,12 +111,22 @@ function send() {
  */
 function act(name) {
     if (!armed) return;
-    var t = chans.mode === "auto" ? chans.auto : chans.first + selected;
+    var t = activeChannel(chans, selected);
     var cc = {arm: CC_ARM_TRACK, disarm: CC_ARM_TRACK, armrec: CC_ARM_RECORDER, disarmrec: CC_ARM_RECORDER,
         armall: CC_ARM_ALL, disarmall: CC_ARM_ALL, dump: CC_DUMP}[name];
     if (cc === undefined) return;
     var v = name === "dump" || name.indexOf("dis") === 0 ? 0 : 127;
     bytes([0xB0 | (t - 1), cc, v]);
+}
+
+/**
+ * A PLAY / REC trig key: one note of the unit's STANDARD note map, on then off at once (the unit acts on note on;
+ * the off keeps hung-note logic out of it). @param n  0..127
+ */
+function note(n) {
+    if (!armed) return;
+    var ch = noteChannel(Math.round(n), chans, selected) - 1;
+    bytes([0x90 | ch, Math.round(n), 127, 0x80 | ch, Math.round(n), 0]);
 }
 
 /** The OT Crossfader device moved the fader or picked a scene. */
@@ -161,6 +171,7 @@ function fromUnit(ch, cc, v) {
 }
 
 function fromUnitParam(i, v) {
+    outlet(1, "heard", i, v);           // the panel draws this value as confirmed by the unit, not assumed
     if (values[i] === v) return;
     fromHw[i] = v;
     setParam(i, v);
@@ -195,7 +206,7 @@ function bytes(list) {
 
 if (typeof module !== "undefined") {
     module.exports = {init: init, hello: hello, p: p, ui: ui, sel: sel, chmode: chmode, first: first, auto: auto,
-        pcch: pcch, send: send, act: act, link: link, midiByte: midiByte, values: values, chans: chans,
+        pcch: pcch, send: send, act: act, note: note, link: link, midiByte: midiByte, values: values, chans: chans,
         setpage: setpage, bankcount: bankcount,
         portscan: portscan, port: port, portsdone: portsdone,
         arm: function () { armed = true; }};
