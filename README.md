@@ -7,6 +7,10 @@ Two MIDI effects, installed together in `User Library/Presets/MIDI Effects/Max M
   PERF window.
 - **OT Crossfader** (540 px): just the crossfader and scene A/B, big, on any track. It drives the Bridge; the Bridge face has no crossfader of its own.
 
+Planned: a modular device set driven by Octatrack.app as the one MIDI engine. See
+[docs/M4L_ECOSYSTEM_PLAN.md](docs/M4L_ECOSYSTEM_PLAN.md) and the verified-capability matrix
+[docs/HARDWARE_CAPABILITIES.md](docs/HARDWARE_CAPABILITIES.md).
+
 ## The Bridge face
 
 | Area | What it does |
