@@ -1,11 +1,14 @@
 # Octatrack Bridge v0.4 — Max for Live devices for the Octatrack MKII (OCTABAM1 / OS 1.40C)
 
-Two MIDI effects, installed together in `User Library/Presets/MIDI Effects/Max MIDI Effect/Octatrack Bridge`:
+Three MIDI effects, installed together in `User Library/Presets/MIDI Effects/Max MIDI Effect/Octatrack Bridge`:
 
 - **Octatrack Bridge** (1500 px, or 900 px COMPACT): the Octatrack's face in Live, laid out after the unit
   (elektron.se top view), with every controllable CC as an automatable Live parameter, Push banks and a floating
   PERF window.
 - **OT Crossfader** (540 px): just the crossfader and scene A/B, big, on any track. It drives the Bridge; the Bridge face has no crossfader of its own.
+- **OT Instrument** (300 px): one Octatrack output (T1–T8, MAIN, CUE as stereo, mono L or mono R) played as a Live
+  instrument, in front of Live's **External Instrument**. Proof of concept, see below and
+  [docs/OVERBRIDGE_AUDIT.md](docs/OVERBRIDGE_AUDIT.md).
 
 Planned: a modular device set driven by Octatrack.app as the one MIDI engine. See
 [docs/M4L_ECOSYSTEM_PLAN.md](docs/M4L_ECOSYSTEM_PLAN.md) and the verified-capability matrix
@@ -76,6 +79,24 @@ Its XFade / Scene A / Scene B are its own automatable parameters. Moves go to th
 which sends the CCs; the Bridge's own changes come back (`otb.link.out`) and are shown without being resent. The
 **A** / **B** keys snap the fader to that side. It needs one Bridge in the set (one pair per set).
 
+## OT Instrument
+
+A MIDI effect for an Instrument Rack chain: **OT Instrument → External Instrument**. External Instrument owns MIDI
+out, the audio return and Live's latency compensation; OT Instrument adds:
+- **SOURCE / OUTPUT** from `shared/ot_audio_routing.json`, the one 20-channel map. Pairs are fixed (1-2 … 19-20), so
+  2-3 or 8-9 cannot be chosen.
+- **MIDI CH**: every note/CC goes out on it (the unit's TRIG CH for that track, or AUTO 10).
+- **IN +**: how many inputs come before the OT's channel 1 in Live's input device (0 when Live's input device is
+  the Octatrack, 20 when the OT follows the UCX II in an aggregate).
+- **Clash check**: instances claim their channels on `otinst.claims` (2 s heartbeat, 5 s expiry). The older claim
+  keeps the channels; the newer one shows CLASH and leaves its External Instrument alone.
+- **Status**: the Live input to pick. When Live lets it, it sets the External Instrument's Audio From itself (✓ SET).
+  That depends on Live exposing External Instrument routing to Max, which is **not verified**. Otherwise it says
+  "set Audio From by hand".
+
+Setup: Live's audio input device must contain the Octatrack (see the audit, §3). External Instrument: MIDI To =
+*Elektron Octatrack DPS-1*, channel = MIDI CH; Audio From = the input shown.
+
 ## Live setup
 
 1. A MIDI track: **Octatrack Bridge**; MIDI To = *Elektron Octatrack DPS-1*, MIDI From = the same, Monitor = In.
@@ -86,7 +107,7 @@ which sends the CCs; the Bridge's own changes come back (`otb.link.out`) and are
 
 ```
 sh scripts/test.sh                 # build + model/core/panel/perfstyle tests + otsync + patcher checks
-sh scripts/install.sh              # build + copy both devices and their scripts into the User Library
+sh scripts/install.sh              # build + copy the devices and their scripts into the User Library
 node scripts/render_preview.js     # build/preview-*.png, the faces without Max
 ```
 
@@ -94,6 +115,8 @@ node scripts/render_preview.js     # build/preview-*.png, the faces without Max
 |---|---|
 | `device/js/model.js` | the MIDI surface as pure rules: parameter layout, names, channels, Program Change, trig modes |
 | `device/js/core.js` | parameters ↔ MIDI (built into `otcore.js`) |
+| `shared/ot_audio_routing.json`, `device/js/audiorouting.js` | the shared 20-channel map and the mono/stereo/clash rules |
+| `device/js/instrument.js` | OT Instrument (built into `otinstrument.js` with the map, by `build_instrument.py`) |
 | `device/js/connection.js`, `offline.js` | is the unit connected (pure rules) / the grey NOT CONNECTED veil both faces draw |
 | `device/js/perfstyle.js`, `draw.js` | the shared look: colour language, readability floor, widths, bar.beat, unit word / drawing helpers |
 | `device/js/panel.js`, `xfpanel.js`, `perf.js` | the three faces (built into `otpanel.js`, `otxfpanel.js`, `otperf.js`) |

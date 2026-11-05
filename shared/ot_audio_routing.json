@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "about": "The Octatrack MKII's 20 USB audio channels under OCTABAM1 (one CoreAudio input device, 44.1 kHz). Each pair is fixed: its left channel is odd and its right channel is left + 1. No pair ever crosses a boundary (2-3, 4-5 ...). T1-T8 are PRE taps: post AMP/FX/scene locks, pre LEVEL/mute/crossfader/MAIN. Every app (Octatrack.app, AVO ROUTE, the M4L devices) must use this file's numbering.",
+  "device": {"name": "Elektron Octatrack DPS-1", "channels": 20, "sampleRate": 44100},
+  "modes": [
+    {"key": "stereo", "label": "STEREO"},
+    {"key": "left", "label": "MONO L"},
+    {"key": "right", "label": "MONO R"}
+  ],
+  "sources": [
+    {"key": "t1", "label": "T1", "left": 1, "tap": "pre"},
+    {"key": "t2", "label": "T2", "left": 3, "tap": "pre"},
+    {"key": "t3", "label": "T3", "left": 5, "tap": "pre"},
+    {"key": "t4", "label": "T4", "left": 7, "tap": "pre"},
+    {"key": "t5", "label": "T5", "left": 9, "tap": "pre"},
+    {"key": "t6", "label": "T6", "left": 11, "tap": "pre"},
+    {"key": "t7", "label": "T7", "left": 13, "tap": "pre"},
+    {"key": "t8", "label": "T8", "left": 15, "tap": "pre"},
+    {"key": "main", "label": "MAIN", "left": 17, "tap": "main"},
+    {"key": "cue", "label": "CUE", "left": 19, "tap": "cue"}
+  ]
+}

@@ -20,6 +20,7 @@ Each row gets a **Control** class (Mac → unit) and a **Feedback** class (unit 
 
 Only these are observed on the unit:
 - USB audio (20 ch out, 44.1 kHz) and the USB MIDI port "Elektron Octatrack DPS-1" enumerate. This was seen on 10-24, and a replug went from FULL to HIGH speed. That covers enumeration only: audio streaming and recording in a Live set have not been checked.
+- USB audio streams outside Live (2026-11-05): a CoreAudio capture of all 20 channels gave a distinct floor per pair (T1 silent, T5–T7 −91 dB, MAIN −79 dB, MAIN L/R corr 0.003). Recording inside a Live set (G13) is still open: Live's input device is the UCX II, see [OVERBRIDGE_AUDIT.md](OVERBRIDGE_AUDIT.md) §3.
 - The unit sends MIDI clock, including while stopped: about 142 BPM on 10-24, about 140 on 11-02, about 116 on 11-05.
 - The unit sends Start / Continue / Stop with TRANSPORT SEND on (11-05).
 - The unit sends notes from its MIDI tracks (ch 1 note 48, 11-05).

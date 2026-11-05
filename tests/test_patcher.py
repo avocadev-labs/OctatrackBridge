@@ -1,4 +1,4 @@
-"""test_patcher.py — structure checks on the two generated devices (device/*.amxd), without Max.
+"""test_patcher.py — structure checks on the generated devices (device/*.amxd), without Max.
 Usage: python3 tests/test_patcher.py   (exit 1 on any failure)
 """
 import json
@@ -18,7 +18,7 @@ def check(ok, what):
         failures.append(what)
 
 
-def load(name):
+def load(name, jsui_face=True):
     raw = open(os.path.join(DEVICE, f"{name}.amxd"), "rb").read()
     check(raw[:4] == b"ampf" and raw[8:12] == b"mmmm", f"{name}: amxd container is a MIDI effect")
     size = int.from_bytes(raw[28:32], "little")
@@ -30,7 +30,8 @@ def load(name):
            or s[1] >= boxes[s[0]]["numoutlets"] or d[1] >= boxes[d[0]]["numinlets"]]
     check(not bad, f"{name}: {len(lines)} lines use existing boxes, outlets and inlets")
     shown = [b for b in boxes.values() if b.get("presentation")]
-    check(len(shown) == 1 and shown[0]["maxclass"] == "jsui", f"{name}: the jsui panel is the only thing shown")
+    if jsui_face:
+        check(len(shown) == 1 and shown[0]["maxclass"] == "jsui", f"{name}: the jsui panel is the only thing shown")
     for b in boxes.values():
         f = b.get("filename") or (b.get("text", "").split()[1] if b.get("text", "").startswith("js ") else None)
         if f:
@@ -128,6 +129,24 @@ check(not by_text(boxes, "midiout"), "the crossfader device sends no MIDI itself
 unit_in = by_text(boxes, "prepend unit")
 check(by_text(boxes, "route link unit") and unit_in and any(s[0] == unit_in[0] and boxes[d[0]]["maxclass"] == "jsui"
       for s, d in lines), "the Bridge's 'unit' report reaches the crossfader panel")
+
+# ------------------------------------------------------------------ OT Instrument
+boxes, lines = load("OT Instrument", jsui_face=False)
+edges = {(s[0], d[0]) for s, d in lines}
+js = by_text(boxes, "js otinstrument.js")[0]
+midiin, midiout = [next(i for i, b in boxes.items() if b.get("text") == t) for t in ("midiin", "midiout")]
+check(([midiin, 0], [js, 1]) in [(s, d) for s, d in lines] and (js, midiout) in edges
+      and (midiin, midiout) not in edges, "instrument: every MIDI byte goes through the channel move, none around it")
+check((by_text(boxes, "receive otinst.claims")[0], js) in edges and ([js, 2], [by_text(boxes, "send otinst.claims")[0], 0])
+      in [(s, d) for s, d in lines], "instrument: claims go out and come back on otinst.claims")
+spec = json.load(open(os.path.join(ROOT, "shared", "ot_audio_routing.json")))
+tabs = {b["varname"]: b["saved_attribute_attributes"]["valueof"]["parameter_enum"] for b in boxes.values()
+        if b["maxclass"] == "live.tab"}
+check(tabs == {"Source": [x["label"] for x in spec["sources"]], "Mode": [m["label"] for m in spec["modes"]]},
+      "instrument: SOURCE and OUTPUT offer exactly the shared map's choices")
+stored = [b["saved_attribute_attributes"]["valueof"] for b in boxes.values() if "saved_attribute_attributes" in b]
+check(all(v["parameter_invisible"] == 1 for v in stored), "instrument: routing settings are stored, never automated")
+check(by_text(boxes, "midiinfo") and by_text(boxes, "qmetro"), "instrument: the port scan feeds the connection lamp")
 
 print(f"\npatcher checks: {'all passed' if not failures else str(len(failures)) + ' FAILED'}")
 sys.exit(1 if failures else 0)
