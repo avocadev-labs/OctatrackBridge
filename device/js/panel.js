@@ -1,9 +1,9 @@
 // panel.js — the Octatrack MKII face (jsui, mgraphics, ES5). build_bridge.py joins model.js + perfstyle.js + draw.js
 // + panel.js + offline.js -> otpanel.js.
 // Laid out after the unit (elektron.se top view): track keys T1-T4 | LCD | T5-T8, page keys under the LCD, LEVEL and
-// data-entry knobs A-F, the crossfader between the SCENE A and SCENE B keys, 16 trig keys, and the SYNC strip at the
-// right edge (BPM, bar.beat, unit state, SYNC keys, transport, trig-key layers). COMPACT (900 px) keeps the LCD, the
-// knobs, the trig keys and the SYNC strip.
+// data-entry knobs A-F, 16 trig keys, and the SYNC strip at the right edge (BPM, bar.beat, unit state, SYNC keys,
+// transport, trig-key layers). The crossfader and scenes A/B are the OT Crossfader device's job, not the face's.
+// COMPACT (900 px) keeps the LCD, the knobs, the trig keys and the SYNC strip.
 // The panel holds no state of its own: it draws the parameter values core.js mirrors to it and asks for changes.
 // It repaints only when something it shows changes (no frame timer); the shell and fixed captions are a cached 2x
 // image, and the hit areas are rebuilt only on resize, layout or selection changes.
@@ -28,15 +28,15 @@ var OFFLINE_AT = {x: 12, y: 27};    // the NOT CONNECTED pill, over the subtitle
 /** Where everything sits, per width. Track key columns flank the LCD; the SYNC strip is always at the right edge. */
 function layoutFor(compact) {
     if (compact) {
-        return {w: COMPACT_W, left: false, xf: false, trackL: 10, trackR: 322, trackTop: 10,
+        return {w: COMPACT_W, left: false, trackL: 10, trackR: 322, trackTop: 10,
             lcd: {x: 54, y: 8, w: 260, h: 110}, pages: {x: 366, y: 8, w: 44, h: 17, dx: 0, dy: 19.4},
             knobs: {x: 442, pitch: 60, top: 26, bottom: 80, r: 16},
             trig: {x: 10, y: 127, w: 36, h: 26, pitch: 40.2}, side: {x: COMPACT_W - 238, w: 228},
             offline: {x: 60, y: 101}};
     }
-    return {w: WIDE_W, left: true, xf: true, trackL: 186, trackR: 498, trackTop: 10,
+    return {w: WIDE_W, left: true, trackL: 186, trackR: 498, trackTop: 10,
         lcd: {x: 230, y: 8, w: 260, h: 110}, pages: {x: 230, y: 128, w: 39, h: 26, dx: 44.2, dy: 0},
-        knobs: {x: 576, pitch: 62, top: 26, bottom: 80, r: 16}, xfader: {x: 830, w: 410, keyW: 58, keyH: 54, y: 16},
+        knobs: {x: 576, pitch: 62, top: 26, bottom: 80, r: 16},
         trig: {x: 548, y: 127, w: 38, h: 26, pitch: 43.3}, side: {x: WIDE_W - 238, w: 228}, offline: OFFLINE_AT};
 }
 var TRACK_KEY = {w: 36, h: 23, pitch: 31};
@@ -234,13 +234,6 @@ function drawStatic() {
         text("AUTO", 12, 92, 6.5, C.dim, "left");
         text("PC", 108, 70, 6.5, C.dim, "left");
     }
-    if (L.xf) {
-        var xf = L.xfader, sx = xf.x + xf.keyW + 18, sw = xf.w - 2 * xf.keyW - 36;
-        text("A ◄", sx, xf.y + xf.keyH + 13, 6.5, C.dim, "left");
-        text("► B", sx + sw, xf.y + xf.keyH + 13, 6.5, C.dim, "right");
-        text("click A / B, then a trig key picks the scene  ·  CC 48 / 55 / 56", xf.x + xf.w / 2, xf.y + xf.keyH + 28,
-            6.5, C.faint, "center", null, xf.w);
-    }
 }
 
 // ================================================================== the face
@@ -286,14 +279,11 @@ function drawTrackKeys(t) {
 }
 
 function lcdHint() {
-    var pick = {sceneA: "PICK SCENE A: TRIG 1-16", sceneB: "PICK SCENE B: TRIG 1-16", ptn: "PICK PATTERN: TRIG 1-16",
-        bank: "PICK BANK A-P: TRIG 1-16"}[state.mode];
+    var pick = {ptn: "PICK PATTERN: TRIG 1-16", bank: "PICK BANK A-P: TRIG 1-16"}[state.mode];
     if (pick) return pick;
     var layer = TRIG_LAYERS[state.layer];
     if (layer === "play" || layer === "rec") return "NOTES: SET TRIG CH OR AUTO + NOTE MAP STANDARD ON THE UNIT";
-    var trig = {mute: "TRIG 1-8 MUTE 9-16 CUE", solo: "TRIG 1-8 SOLO", midi: "TRIG MIDI 1-8 MUTE / SOLO"}[layer];
-    return "SCN A" + (state.values[IDX_SCENE_A] + 1) + " XF " + Math.round(state.values[IDX_XFADE]) + " SCN B"
-        + (state.values[IDX_SCENE_B] + 1) + "  " + trig;
+    return {mute: "TRIG 1-8 MUTE 9-16 CUE", solo: "TRIG 1-8 SOLO", midi: "TRIG MIDI 1-8 MUTE / SOLO"}[layer];
 }
 
 function drawLcd() {
@@ -351,39 +341,6 @@ function drawKnobs() {
         knob(cx, kn.top, kn.r, col[1], col[0], col[2]);
         knob(cx, kn.bottom, kn.r, col[4], col[3], col[5]);
     }
-}
-
-function drawCrossfader(t) {
-    var xf = L.xfader, y = xf.y, ax = xf.x, bx = xf.x + xf.w - xf.keyW;
-    squareKey("sceneA", ax, y, xf.keyW, xf.keyH, "A", state.mode === "sceneA" ? 1 : 0.35, C.red, t, undefined, 14);
-    squareKey("sceneB", bx, y, xf.keyW, xf.keyH, "B", state.mode === "sceneB" ? 1 : 0.35, C.red, t, undefined, 14);
-    text("SCENE " + (state.values[IDX_SCENE_A] + 1), ax + xf.keyW / 2, y + xf.keyH + 13, 6.5, C.legend, "center");
-    text("SCENE " + (state.values[IDX_SCENE_B] + 1), bx + xf.keyW / 2, y + xf.keyH + 13, 6.5, C.legend, "center");
-    // the fader: slot, ticks, handle; dragging anywhere on the strip moves it
-    var sx = ax + xf.keyW + 18, sw = bx - 18 - sx, sy = y + xf.keyH / 2;
-    for (var k = 0; k <= 16; k++) {
-        var tx = sx + sw * k / 16;
-        setc(k % 4 === 0 ? C.dim : C.faint);
-        G.set_line_width(k % 4 === 0 ? 1.4 : 1);
-        G.move_to(tx, sy + 9);
-        G.line_to(tx, sy + (k % 4 === 0 ? 20 : 16));
-        G.stroke();
-    }
-    setc([0, 0, 0, 1]);
-    roundRect(sx - 2, sy - 3, sw + 4, 6, 3);
-    G.fill();
-    var v = state.values[IDX_XFADE];
-    var hx = sx + sw * v / 127;
-    linear(hx - 9, sy - 22, hx + 9, sy + 22, [[0, [0.92, 0.92, 0.93, 1]], [0.5, [0.62, 0.62, 0.64, 1]], [1, [0.85, 0.85, 0.86, 1]]]);
-    roundRect(hx - 9, sy - 22, 18, 44, 4);
-    G.fill();
-    setc([0.1, 0.1, 0.1, 1]);
-    G.set_line_width(2);
-    G.move_to(hx, sy - 16);
-    G.line_to(hx, sy + 16);
-    G.stroke();
-    text("CROSSFADER  " + Math.round(v), sx + sw / 2, y + xf.keyH + 13, 7, C.white, "center");
-    hit("xfader", sx - 10, y, sw + 20, xf.keyH, {x: sx, w: sw});
 }
 
 function drawTrigKeys(t) {
@@ -449,7 +406,6 @@ function paint() {
     drawLcd();
     drawPageKeys(t);
     drawKnobs();
-    if (L.xf) drawCrossfader(t);
     drawTrigKeys(t);
     drawSide(t);
     if (!state.unit) drawOffline(L.w, VH, L.offline.x, L.offline.y);
@@ -476,11 +432,6 @@ function setValue(i, v) {
 }
 
 function toggle(i) { send("ui", i, state.values[i] ? 0 : 1); }
-
-function setFader(found) {
-    var a = found.hit.arg;
-    setValue(IDX_XFADE, clamp((found.x - a.x) / a.w, 0, 1) * 127);
-}
 
 function pickMode(mode) { state.mode = state.mode === mode ? "" : mode; }
 
@@ -518,10 +469,7 @@ function onclick(x, y, button, cmd, shift, capslock, option, ctrl) {
         setting("layer", h.arg);
     } else if (h.id === "knob") {
         drag = {id: "knob", i: h.arg, y: y, start: state.values[h.arg]};
-    } else if (h.id === "xfader") {
-        drag = {id: "xfader", found: found};
-        setFader(found);
-    } else if (h.id === "sceneA" || h.id === "sceneB" || h.id === "ptn" || h.id === "bank") {
+    } else if (h.id === "ptn" || h.id === "bank") {
         pickMode(h.id);
     } else if (h.id === "trig") {
         trig(h.arg);
@@ -559,7 +507,6 @@ function ondrag(x, y, button, cmd, shift, capslock, option, ctrl) {
     if (!button) { drag = null; return; }
     var steps = Math.round((drag.y - y) / ((drag.id === "bpm" ? BPM_DRAG_PX : DRAG_PX) * geom.scale));
     if (drag.id === "knob") setValue(drag.i, drag.start + steps);
-    else if (drag.id === "xfader") setFader({hit: drag.found.hit, x: (x - geom.ox) / geom.scale});
     else if (drag.id === "bpm") send("bpm", clamp(drag.start + steps, MIN_TEMPO, MAX_TEMPO));
     else if (SETTING_RANGE[drag.id]) send(drag.id, clamp(drag.start + Math.round(steps / 4), SETTING_RANGE[drag.id][0],
         SETTING_RANGE[drag.id][1]));
@@ -572,7 +519,6 @@ function onwheel(x, y, wheelX, wheelY, cmd, shift, capslock, option, ctrl) {
     if (!found || wheelY === 0) return;
     var h = found.hit, dir = wheelY > 0 ? 1 : -1, step = shift ? 10 : 1;
     if (h.id === "knob") setValue(h.arg, state.values[h.arg] + dir * step);
-    else if (h.id === "xfader") setValue(IDX_XFADE, state.values[IDX_XFADE] + dir * step);
     else if (h.id === "bpm") send("bpm", clamp(Math.round(state.bpm) + dir * step, MIN_TEMPO, MAX_TEMPO));
     else if (SETTING_RANGE[h.id]) {
         send(h.id, clamp(channelSetting(h.id) + dir, SETTING_RANGE[h.id][0], SETTING_RANGE[h.id][1]));

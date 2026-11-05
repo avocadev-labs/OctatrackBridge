@@ -52,10 +52,10 @@ shot("bridge", "otpanel.js", 1500, 169, (d) => {
     d.msg("syncstatus", "SYNC BPM on: the BPM box sets Live's tempo");
     d.live.notify("is_playing", 1);
 });
-shot("bridge-scene-pick", "otpanel.js", 1500, 169, (d) => {
+shot("bridge-bank-pick", "otpanel.js", 1500, 169, (d) => {
     d.msg("vals", ...demoValues());
     d.msg("param", "page", 1);
-    d.ctx.state.mode = "sceneB";
+    d.ctx.state.mode = "bank";
     d.msg("chans", 1, 1, 10, 9);
 });
 shot("crossfader", "otxfpanel.js", 540, 169, (d) => {

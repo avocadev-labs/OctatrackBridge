@@ -247,7 +247,7 @@ def build():
     join_scripts(os.path.join(HERE, PERF_JS), "model.js", "perfstyle.js", "draw.js", "perf.js", "offline.js")
     join_scripts(os.path.join(HERE, CORE_JS), "model.js", "connection.js", "core.js")
     desc = ("Octatrack Bridge — the Octatrack MKII's face in Live: T1-T8, the LCD, SRC/AMP/LFO/FX1/FX2 pages, LEVEL "
-            "and knobs A-F, the crossfader with scenes A/B, 16 trig keys (mute/cue, scene, pattern, bank pick), "
+            "and knobs A-F, 16 trig keys (mute/cue, pattern, bank pick), "
             "transport and SYNC. Every controllable CC is an automatable Live parameter: 30 page knobs, level, cue "
             "level, mute, solo, cue and pickup levels per track, crossfader, scene slots, MIDI-track mute/solo, "
             "bank and pattern. The unit's own knob moves update the parameters (record them with REC). Nothing is "

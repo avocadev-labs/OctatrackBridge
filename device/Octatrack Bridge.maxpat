@@ -27872,6 +27872,6 @@
    169.0
   ],
   "devicewidth": 1500.0,
-  "description": "Octatrack Bridge \u2014 the Octatrack MKII's face in Live: T1-T8, the LCD, SRC/AMP/LFO/FX1/FX2 pages, LEVEL and knobs A-F, the crossfader with scenes A/B, 16 trig keys (mute/cue, scene, pattern, bank pick), transport and SYNC. Every controllable CC is an automatable Live parameter: 30 page knobs, level, cue level, mute, solo, cue and pickup levels per track, crossfader, scene slots, MIDI-track mute/solo, bank and pattern. The unit's own knob moves update the parameters (record them with REC). Nothing is sent on load. The face greys out while the Octatrack's USB MIDI port is missing."
+  "description": "Octatrack Bridge \u2014 the Octatrack MKII's face in Live: T1-T8, the LCD, SRC/AMP/LFO/FX1/FX2 pages, LEVEL and knobs A-F, 16 trig keys (mute/cue, pattern, bank pick), transport and SYNC. Every controllable CC is an automatable Live parameter: 30 page knobs, level, cue level, mute, solo, cue and pickup levels per track, crossfader, scene slots, MIDI-track mute/solo, bank and pattern. The unit's own knob moves update the parameters (record them with REC). Nothing is sent on load. The face greys out while the Octatrack's USB MIDI port is missing."
  }
 }

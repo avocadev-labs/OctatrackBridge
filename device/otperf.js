@@ -279,15 +279,13 @@ function noteChannel(note, chans, selected) {
 }
 
 /**
- * What a trig key does, like the unit's [SCENE A]/[SCENE B]/[PTN]/[BANK] + [TRIG], else per layer.
- * @param mode   "" | "sceneA" | "sceneB" | "ptn" | "bank" (a pick mode wins over the layer)
+ * What a trig key does, like the unit's [PTN]/[BANK] + [TRIG], else per layer.
+ * @param mode   "" | "ptn" | "bank" (a pick mode wins over the layer)
  * @param key    0..15
  * @param layer  a TRIG_LAYERS id (default "mute": 1-8 mute T1-T8, 9-16 cue T1-T8)
  * @return {param, value} | {toggle: param index} | {note: 0..127} | null (the key does nothing in this layer)
  */
 function trigAction(mode, key, layer) {
-    if (mode === "sceneA") return {param: IDX_SCENE_A, value: key};
-    if (mode === "sceneB") return {param: IDX_SCENE_B, value: key};
     if (mode === "ptn") return {param: IDX_PATTERN, value: key};
     if (mode === "bank") return {param: IDX_BANK, value: key};
     var t = key % TRACKS, low = key < TRACKS;

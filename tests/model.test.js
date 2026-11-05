@@ -67,10 +67,10 @@ test('Program Change: CC0 picks A-H / I-P, PC = bank-in-half * 16 + pattern, and
     assert.equal(m.patternName(15, 15), 'P16');
 });
 
-test('trig keys: 1-8 mute, 9-16 cue; scene / pattern / bank modes pick by key', () => {
+test('trig keys: 1-8 mute, 9-16 cue; pattern / bank modes pick by key', () => {
     assert.deepEqual(m.trigAction('', 2), {toggle: m.trackParam(2, 49)});
     assert.deepEqual(m.trigAction('', 10), {toggle: m.trackParam(2, 51)});
-    assert.deepEqual(m.trigAction('sceneB', 4), {param: m.IDX_SCENE_B, value: 4});
+    assert.deepEqual(m.trigAction('ptn', 4), {param: m.IDX_PATTERN, value: 4});
     const values = new Array(m.PARAM_COUNT).fill(0);
     values[m.IDX_BANK] = 3;
     assert.equal(m.trigLit('bank', 3, values), true);
@@ -114,7 +114,7 @@ test('trig layers: SOLO, MIDI mute/solo toggles; PLAY and REC send STANDARD-map 
     assert.deepEqual([m.trigAction('', 0, 'play'), m.trigAction('', 15, 'play')], [{note: 24}, {note: 43}]);
     assert.deepEqual([0, 11, 12, 13, 14].map((k) => m.trigAction('', k, 'rec').note), [60, 71, 33, 34, 35]);
     assert.equal(m.trigAction('', 15, 'rec'), null);
-    assert.deepEqual(m.trigAction('sceneA', 5, 'rec'), {param: m.IDX_SCENE_A, value: 5}, 'a pick mode wins');
+    assert.deepEqual(m.trigAction('bank', 5, 'rec'), {param: m.IDX_BANK, value: 5}, 'a pick mode wins');
     const values = new Array(m.PARAM_COUNT).fill(0);
     values[m.trackParam(3, 50)] = 1;
     assert.ok(m.trigLit('', 3, values, 'solo'));

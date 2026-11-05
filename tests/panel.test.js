@@ -61,22 +61,10 @@ test('knob drag and wheel go through the parameter (ui <index> <value>)', () => 
     assert.deepEqual(sent(d).pop(), ['ui', m.trackParam(0, 46), 20], 'Shift+wheel = 10');
 });
 
-test('crossfader: drag sets CC 48 by position; A / B then a trig key picks the scene', () => {
+test('no crossfader on the face: the OT Crossfader device owns it', () => {
     const d = bridge();
-    const fader = find(d, 'xfader');
-    const a = fader.arg;
-    const toX = (frac) => (a.x + a.w * frac) * d.ctx.geom.scale + d.ctx.geom.ox;
-    const y = at(d, fader)[1];
-    d.ctx.onclick(toX(1), y, 1, 0, 0, 0, 0, 0);
-    assert.deepEqual(sent(d).pop(), ['ui', m.IDX_XFADE, 127]);
-    d.ctx.ondrag(toX(0.5), y, 1);
-    assert.deepEqual(sent(d).pop(), ['ui', m.IDX_XFADE, 64]);
-    click(d, 'sceneB');
-    assert.equal(d.ctx.state.mode, 'sceneB');
-    d.paint();
-    click(d, 'trig', 6);
-    assert.deepEqual(sent(d).pop(), ['ui', m.IDX_SCENE_B, 6]);
-    assert.equal(d.ctx.state.mode, '');
+    for (const id of ['xfader', 'sceneA', 'sceneB']) assert.ok(!find(d, id), id);
+    assert.ok(!d.paint().texts.some((t) => /CROSSFADER|SCN A/.test(t)), 'no crossfader caption or LCD readout');
 });
 
 test('trig keys toggle mute / cue; BANK and PTN pick by key; YES/NO/DUMP; SYNC keys; settings', () => {
@@ -241,7 +229,7 @@ test('SOLO (Shift-click a track key), trig layers, PLAY/REC notes, COMPACT and P
     assert.deepEqual(sent(d).pop(), ['compact', 1]);
     d.paint();
     assert.ok(d.ctx.hits.every((h) => h.x + h.w <= 900), 'COMPACT: everything within 900 px');
-    assert.ok(!find(d, 'xfader') && !find(d, 'ptn'), 'no big crossfader or left block');
+    assert.ok(!find(d, 'ptn'), 'no left block');
 });
 
 test('assumed vs confirmed: a mute the unit has not sent back is drawn hollow', () => {
