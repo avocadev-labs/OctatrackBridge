@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ot_import.py — import an Octatrack project SNAPSHOT from the CF card to the Mac, so the
 OT Bridge device never needs the card again. Read-only on the card; writes only under
-~/Music/Music Production/Hardware/Octatrack Bridge/snapshots/.
+~/Music/Music Production/Hardware/Octatrack/Software/Octatrack Bridge/snapshots/.
 
   python3 ot_import.py list                     what projects are on the mounted card
   python3 ot_import.py snap [PROJECT ...]       copy + hash + build preview JSON (default: all)
@@ -14,7 +14,7 @@ A snapshot is the unit's AUTOSAVED state at capture time, not its live unsaved s
 import hashlib, json, pathlib, shutil, subprocess, sys, time
 
 CARD_SET_GLOB = "SET_*"
-STORE = pathlib.Path.home() / "Music/Music Production/Hardware/Octatrack Bridge/snapshots"
+STORE = pathlib.Path.home() / "Music/Music Production/Hardware/Octatrack/Software/Octatrack Bridge/snapshots"
 HERE = pathlib.Path(__file__).resolve().parent
 WANT = ("project.work", "markers.work")
 

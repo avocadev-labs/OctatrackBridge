@@ -195,7 +195,7 @@ def export(path=None):
                overbridge=overbridge_targets(model), chanmap=load_chanmap())
     p = pathlib.Path(path) if path else (pathlib.Path(__file__).resolve().parent / "routing.live.json")
     p.write_text(json.dumps(doc, indent=1))
-    dest = pathlib.Path.home() / "Music/Music Production/Hardware/Octatrack Bridge/snapshots/routing.live.json"
+    dest = pathlib.Path.home() / "Music/Music Production/Hardware/Octatrack/Software/Octatrack Bridge/snapshots/routing.live.json"
     if dest.parent.exists():
         dest.write_text(json.dumps(doc, indent=1))
     return p
