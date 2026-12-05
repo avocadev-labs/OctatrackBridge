@@ -1,7 +1,7 @@
 // otsync.js — Octatrack Bridge SYNC zone (Max 9 "js" object: ES5 only). One job: keep the Octatrack in step with Live.
 // inlet 0: init | link <0|1> | run <0|1> | bpm <float> | realign
 // outlet 0: MIDI bytes -> [midiout]   outlet 1: "set <bpm>" -> the BPM box   outlet 2: "send" -> otbridge.js
-// outlet 3: status text
+// outlet 3: "set <status text>" | "resync <1|0>" (RESYNC is waiting for the bar: the panel shows it pending, amber)
 //
 //   SYNC BPM  the BPM box shows Live's tempo and, when on, sets it.
 //   SYNC RUN  when on, Live's play/stop sends MIDI Start/Continue/Stop to the Octatrack from this device. Off by default:
@@ -51,7 +51,7 @@ function onPlaying(args) {
   var playing = Number(args[1]) === 1;
   if (playing === S.playing) return;
   S.playing = playing;
-  if (!playing) S.realignAt = null;
+  if (!playing) pending(null);
   if (!S.armed || !S.run) return;
   if (!playing) bytes([MIDI_STOP]);
   else bytes([songTime() < 1e-3 ? MIDI_START : MIDI_CONTINUE]);
@@ -63,7 +63,7 @@ function realign() {
   outlet(2, "send");
   if (!S.playing) { bytes([MIDI_STOP]); status("RESYNC: values sent, OT stopped"); return; }
   var barBeats = Number(song.get("signature_numerator")[0]) * 4 / Number(song.get("signature_denominator")[0]);
-  S.realignAt = (Math.floor(songTime() / barBeats) + 1) * barBeats;
+  pending((Math.floor(songTime() / barBeats) + 1) * barBeats);
   status("RESYNC: values sent, restart on the next bar");
 }
 
@@ -71,9 +71,15 @@ function frame() {
   if (S.realignAt === null || !song) return;
   if (songTime() >= S.realignAt) {
     bytes([MIDI_STOP, MIDI_START]);
-    S.realignAt = null;
+    pending(null);
     status("RESYNC: OT restarted on the bar");
   }
+}
+
+/** Sets (beat) or clears (null) the bar-line restart, and tells the panel whether one is waiting. */
+function pending(at) {
+  if ((S.realignAt === null) !== (at === null)) outlet(3, "resync", at === null ? 0 : 1);
+  S.realignAt = at;
 }
 
 function songTime() { return song ? Number(song.get("current_song_time")[0]) : 0; }

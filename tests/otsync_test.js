@@ -3,7 +3,7 @@ var path = require("path");
 var log = [];
 global.outlet = function () { log.push(Array.prototype.slice.call(arguments)); };
 global.Task = undefined; global.LiveAPI = undefined;
-var sy = require(path.join(__dirname, "..", "otsync.js"));
+var sy = require(path.join(__dirname, "..", "device", "otsync.js"));
 var fails = 0;
 function eq(a, b, msg) { var ok = JSON.stringify(a) === JSON.stringify(b); if (!ok) fails++; console.log((ok ? "ok   " : "FAIL ") + msg + (ok ? "" : "  got " + JSON.stringify(a) + " want " + JSON.stringify(b))); }
 function midiOut() { return log.filter(function (m) { return m[0] === 0; }).map(function (m) { return m[1]; }); }
@@ -38,8 +38,11 @@ eq(midiOut(), [0xFB], "play mid-song -> Continue");
 log.length = 0; live.current_song_time = 6.5; sy.realign();
 eq(log.filter(function (m) { return m[0] === 2; }), [[2, "send"]], "RESYNC asks otbridge.js to resend crossfader + scenes");
 eq(sy.S.realignAt, 8, "restart waits for the next 4/4 bar line (beat 8)");
+var resync = function () { return log.filter(function (m) { return m[0] === 3 && m[1] === "resync"; }); };
+eq(resync(), [[3, "resync", 1]], "the panel is told a restart is pending");
 log.length = 0; live.current_song_time = 7.9; sy.frame(); eq(midiOut(), [], "not yet at the bar line");
 live.current_song_time = 8.01; sy.frame(); eq(midiOut(), [0xFC, 0xFA], "on the bar: Stop + Start");
+eq(resync(), [[3, "resync", 0]], "and that it is no longer pending");
 sy.onPlaying(["is_playing", 0]);
 log.length = 0; sy.realign(); eq(midiOut().slice(-1), [0xFC], "stopped: RESYNC stops the OT at once");
 
