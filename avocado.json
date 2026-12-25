@@ -4,7 +4,7 @@
   "name": "Octatrack Bridge",
   "type": "device",
   "summary": "Max for Live Octatrack bridge, crossfader and instrument.",
-  "repository": "dorefraim-dev/OctatrackBridge",
+  "repository": "avocadev-labs/OctatrackBridge",
   "platforms": ["macOS"],
   "architectures": ["arm64"],
   "tags": ["HARDWARE COMPANION", "MIDI"],
